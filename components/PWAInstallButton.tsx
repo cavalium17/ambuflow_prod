@@ -52,8 +52,17 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({
         } ${className}`}
         title="Installer l'application pour une utilisation hors-ligne"
       >
-        <Download size={15} className="shrink-0" />
-        <span>Installer l'application (Hors-ligne)</span>
+        {installSuccess ? (
+          <>
+            <CheckCircle2 size={15} className="shrink-0 text-emerald-400" />
+            <span>Installation lancée !</span>
+          </>
+        ) : (
+          <>
+            <Download size={15} className="shrink-0" />
+            <span>Installer l'application (Hors-ligne)</span>
+          </>
+        )}
       </button>
 
       {showIOSModal && (

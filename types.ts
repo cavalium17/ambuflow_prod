@@ -63,7 +63,6 @@ export interface UserProfile {
   hoursBase: string;
   contractStartDate: string;
   autoGeo: boolean;
-  pushEnabled: boolean;
   weeklyContractHours: number;
   overtimeMode: 'weekly' | 'biweekly' | 'modulation' | 'annualized';
   modulationWeeks?: number;
@@ -89,17 +88,6 @@ export interface UserStats {
   lastActiveDay?: string;
   level: number;
   xp: number;
-}
-
-export interface PushNotification {
-  id: string;
-  title: string;
-  message: string;
-  type: 'info' | 'success' | 'warning' | 'error';
-  timestamp: Date;
-  url?: string;
-  action?: 'open_navigation';
-  read?: boolean;
 }
 
 export interface MonthlyReportVehicleStat {

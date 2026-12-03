@@ -1,26 +1,4 @@
 
-export const requestNotificationPermissions = async () => {
-  console.log("Demande de permissions Notifications...");
-  if (!("Notification" in window)) {
-    console.log("Ce navigateur ne supporte pas les notifications bureau");
-    return false;
-  }
-
-  try {
-    const permission = await Notification.requestPermission();
-    console.log("Permission notification:", permission);
-    return permission === "granted";
-  } catch (err) {
-    console.warn("Erreur demande permission notification:", err);
-    return false;
-  }
-};
-
-// Simulation d'un canal Android pour le web (via console log pour le debug)
-export const setupNotificationChannels = () => {
-  console.log("Création du canal de notification 'Repas' (Importance: HIGH)");
-};
-
 /**
  * Joue une sonnerie / carillon agréable via l'API Web Audio (100% autonome, fonctionne hors ligne)
  */
@@ -68,44 +46,3 @@ export const triggerBreakVibration = () => {
   }
 };
 
-/**
- * Envoie la planification de fin de pause au Service Worker pour notification en arrière-plan
- */
-export const scheduleServiceWorkerBreakNotification = (title: string, body: string, endTimeMs: number) => {
-  try {
-    if (typeof window !== 'undefined' && 'serviceWorker' in navigator) {
-      navigator.serviceWorker.getRegistrations().then((registrations) => {
-        registrations.forEach((reg) => {
-          reg.active?.postMessage({
-            type: 'SCHEDULE_BREAK_NOTIFICATION',
-            title,
-            body,
-            endTime: endTimeMs,
-            delay: Math.max(0, endTimeMs - Date.now())
-          });
-        });
-      }).catch((e) => console.debug("Erreur planification SW:", e));
-    }
-  } catch (e) {
-    console.debug("Erreur scheduleServiceWorkerBreakNotification:", e);
-  }
-};
-
-/**
- * Annule la notification de pause en attente dans le Service Worker
- */
-export const cancelServiceWorkerBreakNotification = () => {
-  try {
-    if (typeof window !== 'undefined' && 'serviceWorker' in navigator) {
-      navigator.serviceWorker.getRegistrations().then((registrations) => {
-        registrations.forEach((reg) => {
-          reg.active?.postMessage({
-            type: 'CANCEL_BREAK_NOTIFICATION'
-          });
-        });
-      }).catch(() => {});
-    }
-  } catch (e) {
-    console.debug("Erreur cancelServiceWorkerBreakNotification:", e);
-  }
-};

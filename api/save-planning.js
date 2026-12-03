@@ -1,7 +1,8 @@
 import admin from 'firebase-admin';
 
 // ID de votre base de données spécifique
-const DATABASE_ID = ''; 
+const DATABASE_ID = process.env.VITE_FIREBASE_DATABASE_ID || '';
+const PROJECT_ID = process.env.VITE_FIREBASE_PROJECT_ID || 'gen-lang-client-0268064572';
 
 // 1. Initialisation de Firebase Admin
 if (!admin.apps.length) {
@@ -14,9 +15,9 @@ if (!admin.apps.length) {
       }
       admin.initializeApp({
         credential: admin.credential.cert(serviceAccount),
-        projectId: serviceAccount.project_id || 'ambuflow-e5ffc'
+        projectId: serviceAccount.project_id || PROJECT_ID
       });
-      console.log(`Planning API: Initialized with project ${serviceAccount.project_id || 'ambuflow-e5ffc'}`);
+      console.log(`Planning API: Initialized with project ${serviceAccount.project_id || PROJECT_ID}`);
     } else {
       console.warn("Planning API: FIREBASE_SERVICE_ACCOUNT missing, falling back to ADC.");
       admin.initializeApp();
@@ -27,7 +28,7 @@ if (!admin.apps.length) {
 }
 
 // Instance Firestore spécifique
-const db = admin.firestore(DATABASE_ID);
+const db = DATABASE_ID ? admin.firestore(DATABASE_ID) : admin.firestore();
 
 export default async function handler(req, res) {
   // Forcer le JSON

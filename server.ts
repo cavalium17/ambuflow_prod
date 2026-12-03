@@ -4,13 +4,10 @@ import { createServer as createViteServer } from 'vite';
 import path from 'path';
 import { initializeApp, cert, getApps } from 'firebase-admin/app';
 import { getFirestore, FieldValue } from 'firebase-admin/firestore';
-import { getAuth } from 'firebase-admin/auth';
-import { fileURLToPath } from 'url';
 import fs from 'fs';
 import { getFiveNearbyRestaurants } from './services/restaurantService';
 
-const currentFilename = typeof __filename !== 'undefined' ? __filename : (import.meta.url ? fileURLToPath(import.meta.url) : '');
-const currentDirname = typeof __dirname !== 'undefined' ? __dirname : (currentFilename ? path.dirname(currentFilename) : process.cwd());
+const currentDirname = typeof __dirname !== 'undefined' ? __dirname : process.cwd();
 
 // Read Firebase config
 const firebaseConfigPath = path.join(currentDirname, 'firebase-applet-config.json');
@@ -55,14 +52,13 @@ if (getApps().length === 0) {
 // Check database connection and initialization
 let db: any;
 try {
-  db = getFirestore(adminApp, CUSTOM_DATABASE_ID);
-  console.log(`Main Server: Firestore initialized for database ${CUSTOM_DATABASE_ID}`);
+  db = CUSTOM_DATABASE_ID ? getFirestore(adminApp, CUSTOM_DATABASE_ID) : getFirestore(adminApp);
+  console.log(`Main Server: Firestore initialized for database ${CUSTOM_DATABASE_ID || '(default)'}`);
 } catch (e: any) {
   console.error(`Main Server: CRITICAL - Failed to initialize Firestore with ID ${CUSTOM_DATABASE_ID}:`, e.message);
   // Fallback to default database to avoid total crash if possible, or re-throw
   db = getFirestore(adminApp);
 }
-const authAdmin = getAuth(adminApp);
 
 async function startServer() {
   const app = express();
@@ -71,7 +67,7 @@ async function startServer() {
   app.use(express.json());
 
   // API Routes
-  app.get('/api/test', (req, res) => {
+  app.get('/api/test', (_req, res) => {
     res.json({ message: "Hello from AmbuFlow API" });
   });
 
@@ -128,7 +124,7 @@ async function startServer() {
   } else {
     const distPath = path.join(process.cwd(), 'dist');
     app.use(express.static(distPath));
-    app.get('*all', (req, res) => {
+    app.get('*all', (_req, res) => {
       res.sendFile(path.join(distPath, 'index.html'));
     });
   }

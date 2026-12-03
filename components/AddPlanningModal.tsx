@@ -8,16 +8,12 @@ import {
   Calendar, 
   Utensils, 
   Coffee, 
-  Building2, 
-  MapPin, 
-  PlusCircle, 
-  AlertTriangle,
-  Plane,
   Stethoscope,
   Briefcase
 } from 'lucide-react';
 import { Shift, Break } from '../types';
-import { getLocalDateString, calculateEndTimeFromDuration, parseLocalDate } from '../src/lib/dateUtils';
+import { calculateEndTimeFromDuration, parseLocalDate } from '../src/lib/dateUtils';
+import { QuickTimePicker } from './QuickTimePicker';
 
 interface AddPlanningModalProps {
   darkMode: boolean;
@@ -29,7 +25,7 @@ interface AddPlanningModalProps {
   todayStr: string;
   selectedDay?: string;
   leaveBalances: { cp: number };
-  leaveDaysCount: number;
+  leaveDaysCount?: number;
   calculateBusinessDays: (start: string, end: string) => number;
   primaryRole?: string;
   shifts: Shift[];
@@ -89,6 +85,13 @@ export const AddPlanningModal: React.FC<AddPlanningModalProps> = ({
         hours: 5
       }));
       setStep('choice');
+      setTempBreak({
+        isActive: false,
+        type: 'repas',
+        start: '12:00',
+        duration: 30,
+        location: 'Entreprise'
+      });
       lastLoadedDayRef.current = null;
     } else {
       lastLoadedDayRef.current = null;
@@ -178,7 +181,7 @@ export const AddPlanningModal: React.FC<AddPlanningModalProps> = ({
   if (!isOpen) return null;
 
   return (
-    <div className="fixed inset-0 z-[200] flex items-center justify-center p-6 animate-fadeIn">
+    <div className="fixed inset-0 z-[200] flex items-center justify-center p-4 sm:p-6 animate-fadeIn">
       <div className="absolute inset-0 bg-slate-950/90 backdrop-blur-xl" onClick={onClose} />
       
       <AnimatePresence mode="wait">
@@ -189,23 +192,23 @@ export const AddPlanningModal: React.FC<AddPlanningModalProps> = ({
             initial={{ opacity: 0, scale: 0.9, y: 20 }}
             animate={{ opacity: 1, scale: 1, y: 0 }}
             exit={{ opacity: 0, scale: 0.9, y: -20 }}
-            className={`relative w-full max-w-sm rounded-[40px] p-8 shadow-2xl border ${darkMode ? 'bg-[#15192D] border-white/10 text-white' : 'bg-white text-slate-900'}`}
+            className={`relative w-full max-w-md rounded-[32px] sm:rounded-[40px] p-5 sm:p-8 shadow-2xl border max-h-[90dvh] overflow-y-auto no-scrollbar ${darkMode ? 'bg-[#15192D] border-white/10 text-white' : 'bg-white text-slate-900'}`}
           >
-            <div className="flex justify-between items-center mb-8">
-              <h3 className="text-2xl font-black tracking-tight">Que veux-tu ajouter ?</h3>
-              <button onClick={onClose} className={`p-3 rounded-2xl ${darkMode ? 'bg-slate-500/5' : 'bg-slate-100'}`}><X size={20} /></button>
+            <div className="flex justify-between items-center mb-6 sm:mb-8">
+              <h3 className="text-xl sm:text-2xl font-black tracking-tight">Que veux-tu ajouter ?</h3>
+              <button onClick={onClose} className={`p-3 rounded-2xl shrink-0 ${darkMode ? 'bg-slate-500/5' : 'bg-slate-100'}`}><X size={20} /></button>
             </div>
 
-            <div className="grid grid-cols-1 gap-4">
+            <div className="grid grid-cols-1 gap-3 sm:gap-4">
               <button 
                 onClick={() => setStep('shift')}
-                className={`flex items-center gap-6 p-6 rounded-[32px] border-2 transition-all group ${darkMode ? 'bg-white/5 border-white/5 hover:bg-indigo-600 hover:border-indigo-400' : 'bg-slate-50 border-slate-100 hover:bg-indigo-600 hover:border-indigo-400 hover:text-white'}`}
+                className={`flex items-center gap-4 sm:gap-6 p-4 sm:p-6 rounded-[26px] sm:rounded-[32px] border-2 transition-all group ${darkMode ? 'bg-white/5 border-white/5 hover:bg-indigo-600 hover:border-indigo-400' : 'bg-slate-50 border-slate-100 hover:bg-indigo-600 hover:border-indigo-400 hover:text-white'}`}
               >
-                <div className={`w-16 h-16 rounded-2xl flex items-center justify-center transition-colors ${darkMode ? 'bg-white/10 group-hover:bg-white/20' : 'bg-indigo-100 group-hover:bg-white/20'}`}>
-                  <Car size={32} className={darkMode ? 'text-indigo-400 group-hover:text-white' : 'text-indigo-600 group-hover:text-white'} />
+                <div className={`w-12 h-12 sm:w-16 sm:h-16 rounded-2xl shrink-0 flex items-center justify-center transition-colors ${darkMode ? 'bg-white/10 group-hover:bg-white/20' : 'bg-indigo-100 group-hover:bg-white/20'}`}>
+                  <Car size={28} className={darkMode ? 'text-indigo-400 group-hover:text-white' : 'text-indigo-600 group-hover:text-white'} />
                 </div>
-                <div className="text-left font-sans">
-                  <p className="text-lg font-black leading-tight">Journée de travail</p>
+                <div className="text-left font-sans min-w-0">
+                  <p className="text-base sm:text-lg font-black leading-tight">Journée de travail</p>
                   <p className={`text-xs font-bold uppercase tracking-widest opacity-60 ${darkMode ? '' : 'group-hover:text-white/80'}`}>
                     {isTaxiMode ? "Taxi" : "Ambulance, VSL, ASSU"}
                   </p>
@@ -263,7 +266,7 @@ export const AddPlanningModal: React.FC<AddPlanningModalProps> = ({
             initial={{ opacity: 0, x: 50 }}
             animate={{ opacity: 1, x: 0 }}
             exit={{ opacity: 0, x: -50 }}
-            className={`relative w-full max-w-sm rounded-[32px] p-8 shadow-2xl border ${darkMode ? 'bg-[#15192D] border-white/10 text-white' : 'bg-white text-slate-900'} max-h-[90vh] overflow-y-auto no-scrollbar`}
+            className={`relative w-full max-w-md rounded-[32px] p-5 sm:p-8 shadow-2xl border ${darkMode ? 'bg-[#15192D] border-white/10 text-white' : 'bg-white text-slate-900'} max-h-[90dvh] overflow-y-auto no-scrollbar`}
           >
             <div className="flex justify-between items-center mb-8">
               <div className="flex items-center gap-3">
@@ -282,11 +285,25 @@ export const AddPlanningModal: React.FC<AddPlanningModalProps> = ({
               <div className="grid grid-cols-2 gap-4">
                 <div className="space-y-2">
                   <label className="text-[9px] font-black text-indigo-500 uppercase tracking-widest block px-1">Début</label>
-                  <input type="time" className={inputClass} value={newShift.start} onChange={(e) => setNewShift({...newShift, start: e.target.value})} />
+                  <QuickTimePicker
+                    darkMode={darkMode}
+                    label="Heure de début"
+                    presetKind="start"
+                    value={newShift.start}
+                    onChange={(val) => setNewShift({ ...newShift, start: val })}
+                  />
                 </div>
                 <div className="space-y-2">
                   <label className="text-[9px] font-black text-indigo-500 uppercase tracking-widest block px-1">Fin</label>
-                  <input type="time" className={inputClass} value={newShift.end === '--:--' ? '' : newShift.end} onChange={(e) => setNewShift({...newShift, end: e.target.value})} />
+                  <QuickTimePicker
+                    darkMode={darkMode}
+                    label="Heure de fin"
+                    presetKind="end"
+                    allowEmpty
+                    emptyLabel="En cours"
+                    value={newShift.end === '--:--' ? '' : newShift.end}
+                    onChange={(val) => setNewShift({ ...newShift, end: val })}
+                  />
                 </div>
               </div>
 
@@ -363,7 +380,14 @@ export const AddPlanningModal: React.FC<AddPlanningModalProps> = ({
                     <div className="space-y-4">
                       <div className="flex justify-between items-center">
                          <span className="text-[9px] font-bold text-slate-400 uppercase">Début</span>
-                         <input type="time" className="bg-transparent font-black text-indigo-500" value={tempBreak.start} onChange={e => setTempBreak(p => ({...p, start: e.target.value}))} />
+                         <QuickTimePicker
+                           darkMode={darkMode}
+                           label={tempBreak.type === 'cafe' ? 'Début pause café' : 'Début coupure repas'}
+                           presetKind="break"
+                           variant="inline"
+                           value={tempBreak.start}
+                           onChange={(val) => setTempBreak(p => ({ ...p, start: val }))}
+                         />
                       </div>
                       <div className="space-y-2">
                          <div className="flex justify-between text-[9px] font-bold text-slate-400 uppercase">
@@ -408,9 +432,9 @@ export const AddPlanningModal: React.FC<AddPlanningModalProps> = ({
             initial={{ opacity: 0, x: 50 }}
             animate={{ opacity: 1, x: 0 }}
             exit={{ opacity: 0, x: -50 }}
-            className={`relative w-full max-w-sm rounded-[32px] p-8 shadow-2xl border ${darkMode ? 'bg-[#15192D] border-white/10 text-white' : 'bg-white text-slate-900'}`}
+            className={`relative w-full max-w-md rounded-[32px] p-5 sm:p-8 shadow-2xl border ${darkMode ? 'bg-[#15192D] border-white/10 text-white' : 'bg-white text-slate-900'} max-h-[90dvh] overflow-y-auto no-scrollbar`}
           >
-            <div className="flex justify-between items-center mb-8">
+            <div className="flex justify-between items-center mb-6 sm:mb-8">
               <div className="flex items-center gap-3">
                 <button onClick={() => setStep('choice')} className="p-2 bg-slate-500/5 rounded-xl hover:bg-slate-500/10 transition-colors"><ArrowLeft size={18} /></button>
                 <h3 className="text-xl font-black tracking-tight">Absence / Congé</h3>
@@ -419,7 +443,7 @@ export const AddPlanningModal: React.FC<AddPlanningModalProps> = ({
             </div>
 
             <div className="space-y-6">
-                <div className="grid grid-cols-2 gap-4">
+                <div className="grid grid-cols-1 min-[360px]:grid-cols-2 gap-3 sm:gap-4">
                   <div className="space-y-2">
                     <label className="text-[9px] font-black text-orange-500 uppercase tracking-widest block px-1">Du (Inclus)</label>
                     <input 
@@ -510,7 +534,7 @@ export const AddPlanningModal: React.FC<AddPlanningModalProps> = ({
             initial={{ opacity: 0, x: 50 }}
             animate={{ opacity: 1, x: 0 }}
             exit={{ opacity: 0, x: -50 }}
-            className={`relative w-full max-w-sm rounded-[32px] p-8 shadow-2xl border ${darkMode ? 'bg-[#15192D] border-white/10 text-white' : 'bg-white text-slate-900'}`}
+            className={`relative w-full max-w-md rounded-[32px] p-5 sm:p-8 shadow-2xl border ${darkMode ? 'bg-[#15192D] border-white/10 text-white' : 'bg-white text-slate-900'} max-h-[90dvh] overflow-y-auto no-scrollbar`}
           >
             <div className="flex justify-between items-center mb-8">
               <div className="flex items-center gap-3">
@@ -592,7 +616,7 @@ export const AddPlanningModal: React.FC<AddPlanningModalProps> = ({
             initial={{ opacity: 0, x: 50 }}
             animate={{ opacity: 1, x: 0 }}
             exit={{ opacity: 0, x: -50 }}
-            className={`relative w-full max-w-sm rounded-[32px] p-8 shadow-2xl border ${darkMode ? 'bg-[#15192D] border-white/10 text-white' : 'bg-white text-slate-900'}`}
+            className={`relative w-full max-w-md rounded-[32px] p-5 sm:p-8 shadow-2xl border ${darkMode ? 'bg-[#15192D] border-white/10 text-white' : 'bg-white text-slate-900'} max-h-[90dvh] overflow-y-auto no-scrollbar`}
           >
             <div className="flex justify-between items-center mb-8">
               <div className="flex items-center gap-3">

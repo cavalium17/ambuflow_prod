@@ -59,10 +59,8 @@ export const GmailSendConfirmModal: React.FC<GmailSendConfirmModalProps> = ({
     }
   }, [isOpen, defaultRecipient, report?.monthKey]);
 
-  if (!isOpen || !report) return null;
-
-  const subject = `AmbuFlow - Rapport mensuel des heures travaillées (${report.monthTitle})`;
-  const bodyText = [
+  const subject = report ? `AmbuFlow - Rapport mensuel des heures travaillées (${report.monthTitle})` : '';
+  const bodyText = report ? [
     `Bonjour,`,
     '',
     `Veuillez trouver en pièce jointe votre rapport mensuel d'heures travaillées AmbuFlow pour ${report.monthTitle} (${report.periodStartLabel} au ${report.periodEndLabel}).`,
@@ -75,11 +73,11 @@ export const GmailSendConfirmModal: React.FC<GmailSendConfirmModalProps> = ({
     '',
     `Document généré pour archivage externe et impression.`,
     `AmbuFlow`
-  ].join('\n');
+  ].join('\n') : '';
 
   const handleConfirmAndSend = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (sending) return;
+    if (sending || !report) return;
 
     const cleanRecipient = recipient.trim();
     if (!cleanRecipient || !cleanRecipient.includes('@')) {
@@ -141,25 +139,29 @@ export const GmailSendConfirmModal: React.FC<GmailSendConfirmModalProps> = ({
 
   return (
     <AnimatePresence>
-      <div className="fixed inset-0 z-[90] flex items-center justify-center p-4">
+      {isOpen && report && (
         <motion.div
+          key="gmail-confirm-overlay"
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
           exit={{ opacity: 0 }}
-          onClick={() => !sending && onClose()}
-          className="absolute inset-0 bg-slate-950/60 backdrop-blur-sm"
-        />
-
-        <motion.div
-          initial={{ opacity: 0, scale: 0.95, y: 12 }}
-          animate={{ opacity: 1, scale: 1, y: 0 }}
-          exit={{ opacity: 0, scale: 0.95, y: 12 }}
-          className={`relative w-full max-w-md rounded-[28px] border p-6 shadow-2xl ${
-            darkMode
-              ? 'bg-slate-900 border-white/10 text-white'
-              : 'bg-white border-slate-200 text-slate-900'
-          }`}
+          className="fixed inset-0 z-[90] flex items-center justify-center p-4"
         >
+          <div
+            onClick={() => !sending && onClose()}
+            className="absolute inset-0 bg-slate-950/60 backdrop-blur-sm"
+          />
+
+          <motion.div
+            initial={{ opacity: 0, scale: 0.95, y: 12 }}
+            animate={{ opacity: 1, scale: 1, y: 0 }}
+            exit={{ opacity: 0, scale: 0.95, y: 12 }}
+            className={`relative w-full max-w-md rounded-[28px] border p-6 shadow-2xl ${
+              darkMode
+                ? 'bg-slate-900 border-white/10 text-white'
+                : 'bg-white border-slate-200 text-slate-900'
+            }`}
+          >
           <div className="flex items-start justify-between gap-3 mb-4">
             <div className="flex items-center gap-3">
               <div className="w-11 h-11 rounded-2xl bg-indigo-600/15 text-indigo-500 flex items-center justify-center shrink-0">
@@ -316,8 +318,9 @@ export const GmailSendConfirmModal: React.FC<GmailSendConfirmModalProps> = ({
               </div>
             </form>
           )}
+          </motion.div>
         </motion.div>
-      </div>
+      )}
     </AnimatePresence>
   );
 };

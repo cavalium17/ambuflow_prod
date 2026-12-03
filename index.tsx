@@ -37,17 +37,6 @@ if (typeof window !== 'undefined' && 'serviceWorker' in navigator) {
         .catch((err) => console.debug('[AmbuFlow PWA] SW registration notice:', err.message));
     });
   }
-
-  // Enregistrement du Service Worker FCM pour les notifications
-  if (window.isSecureContext && window.location.protocol !== 'blob:') {
-    try {
-      navigator.serviceWorker.register('/firebase-messaging-sw.js')
-        .then(reg => console.log('AmbuFlow FCM SW Ready:', reg.scope))
-        .catch(err => console.debug('FCM SW error:', err.message));
-    } catch (err) {
-      console.debug('FCM SW exception:', err);
-    }
-  }
 }
 
 const root = ReactDOM.createRoot(rootElement);

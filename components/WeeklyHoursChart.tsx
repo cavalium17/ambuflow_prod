@@ -402,14 +402,14 @@ export const WeeklyHoursChart: React.FC<WeeklyHoursChartProps> = ({
   return (
     <section
       aria-label={isVehicleMode ? 'Graphique des heures travaillées par véhicule' : 'Graphique des heures travaillées par jour'}
-      className={`p-5 rounded-[32px] border transition-colors duration-300 ${
+      className={`p-4 sm:p-5 rounded-[24px] sm:rounded-[32px] border transition-colors duration-300 ${
         darkMode
           ? 'bg-slate-900/40 border-white/5'
           : 'bg-white border-slate-100 shadow-sm'
       }`}
     >
       {/* En-tête épuré */}
-      <div className="flex items-start justify-between gap-4 mb-4">
+      <div className="flex items-start justify-between gap-3 sm:gap-4 mb-4">
         <div className="min-w-0">
           <div className="flex items-center gap-2">
             {isVehicleMode ? (
@@ -439,7 +439,7 @@ export const WeeklyHoursChart: React.FC<WeeklyHoursChartProps> = ({
       </div>
 
       {/* Conteneur graphique Recharts */}
-      <div className="relative h-[196px] w-full min-w-0">
+      <div className="relative h-[180px] sm:h-[210px] w-full min-w-0">
         {isVehicleMode ? (
           <ResponsiveContainer width="100%" height="100%">
             <BarChart

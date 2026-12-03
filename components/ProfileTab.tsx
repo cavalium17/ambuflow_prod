@@ -1,5 +1,5 @@
 
-import React, { useRef, useState, useMemo } from 'react';
+import React, { useRef, useState } from 'react';
 import { 
   User, 
   ShieldCheck, 
@@ -7,41 +7,32 @@ import {
   LogOut, 
   Award, 
   Car, 
-  Building2, 
   Clock, 
-  Zap, 
   Briefcase,
   Trash2,
   Euro,
   Plus,
   Minus,
   Info,
-  ChevronRight,
   Check,
-  Star,
-  FileBadge,
   Moon,
   Sun,
-  Target,
   FileText,
-  CalendarDays,
-  Bell,
-  MapPin,
-  Calendar,
   Users,
   ShieldAlert,
   RefreshCw,
   Camera,
   Loader2,
-  Layers,
   Calendar as CalendarIcon,
   Smartphone,
   Receipt
 } from 'lucide-react';
 import { Shift, ActivityLog, UserStats, UserRole } from '../types';
 import { PWAInstallButton } from './PWAInstallButton';
-import { storage, auth } from '../src/firebaseConfig';
+import { QuickTimePicker } from './QuickTimePicker';
+import { storage } from '../src/firebaseConfig';
 import { ref, uploadBytes, getDownloadURL } from 'firebase/storage';
+import { parseLocalDate } from '../src/lib/dateUtils';
 
 interface ProfileTabProps {
   darkMode: boolean;
@@ -96,8 +87,6 @@ interface ProfileTabProps {
   setOvertimeMode?: (val: 'weekly' | 'biweekly' | 'modulation' | 'annualized') => void;
   payRateMode: '100_percent' | '90_percent';
   setPayRateMode: (val: '100_percent' | '90_percent') => void;
-  pushEnabled: boolean;
-  setPushEnabled: (val: boolean) => void;
   autoGeo?: boolean;
   setAutoGeo?: (val: boolean) => void;
   roles: UserRole[];
@@ -117,18 +106,12 @@ interface ProfileTabProps {
 export default function ProfileTab({
   darkMode,
   userName,
-  userEmail,
   firstName = "",
   lastName = "",
-  setUserName,
   profileImage,
   setProfileImage,
   jobTitle,
-  setJobTitle,
   companyName,
-  setCompanyName,
-  companyCity = "",
-  setCompanyCity,
   hourlyRate,
   effectiveHourlyRate,
   seniorityInfo,
@@ -140,12 +123,8 @@ export default function ProfileTab({
   setFollowSystemTheme,
   themeChoice,
   setThemeChoice,
-  userStats,
   onDeleteAccount,
   onLogout,
-  hasDea = false,
-  hasAux = false,
-  hasTaxiCard = false,
   contractStartDate = "",
   workRegime = "weekly",
   setWorkRegime,
@@ -153,30 +132,18 @@ export default function ProfileTab({
   setModulationWeeks,
   modulationStartDate = "",
   setModulationStartDate,
-  hoursBase = "35",
-  setHoursBase,
   cpCalculationMode = "25",
   setCpCalculationMode,
   initialCpBalance,
   setInitialCpBalance,
   weeklyContractHours,
   setWeeklyContractHours,
-  overtimeMode,
-  setOvertimeMode,
   payRateMode,
   setPayRateMode,
-  pushEnabled,
-  setPushEnabled,
-  autoGeo,
-  setAutoGeo,
   roles = [],
   setRoles,
   primaryRole = '',
   setPrimaryRole,
-  afgsuDate = "",
-  medicalExpiryDate = "",
-  taxiFpcDate = "",
-  taxiCardExpiryDate = "",
   supplementaryTaskType = 'none',
   setSupplementaryTaskType,
   heureEmbauchePrevue = "06:30",
@@ -221,96 +188,16 @@ export default function ProfileTab({
       : 'bg-white/60 border-white/40'
   }`;
 
-  const workRegimeLabels: Record<string, string> = {
-    weekly: 'Hebdomadaire',
-    fortnightly: 'Quinzaine',
-    modulation: 'Modulation',
-    annualization: 'Annualisation'
-  };
-
   const formatDate = (dateStr: string) => {
     if (!dateStr) return 'N/A';
     try {
-      const d = new Date(dateStr);
+      const d = /^\d{4}-\d{2}-\d{2}$/.test(dateStr) ? parseLocalDate(dateStr) : new Date(dateStr);
       if (isNaN(d.getTime())) return 'N/A';
       return d.toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' });
-    } catch (e) {
+    } catch {
       return 'N/A';
     }
   };
-
-  const seniorityText = seniorityInfo?.text || "N/A";
-  const seniorityBonus = seniorityInfo?.bonus ? `+${(seniorityInfo.bonus * 100).toFixed(0)}%` : "+0%";
-
-  const complianceItems = React.useMemo(() => {
-    const now = new Date();
-    const items = [];
-
-    const getStatus = (expiryDate: Date | null) => {
-      if (!expiryDate) return 'expired';
-      const diffMs = expiryDate.getTime() - now.getTime();
-      const diffMonths = diffMs / (1000 * 60 * 60 * 24 * 30.44);
-      if (diffMs <= 0) return 'expired';
-      if (diffMonths <= 3) return 'warning';
-      return 'ok';
-    };
-
-    // AFGSU (4 ans)
-    if (afgsuDate) {
-      const expiry = new Date(afgsuDate);
-      expiry.setFullYear(expiry.getFullYear() + 4);
-      items.push({ label: 'AFGSU 2', status: getStatus(expiry), date: expiry });
-    } else {
-      items.push({ label: 'AFGSU 2', status: 'expired', date: null });
-    }
-
-    // Médical (5 ans à partir de la visite)
-    if (medicalExpiryDate) {
-      const expiry = new Date(medicalExpiryDate);
-      expiry.setFullYear(expiry.getFullYear() + 5);
-      items.push({ label: 'Aptitude Médicale', status: getStatus(expiry), date: expiry });
-    } else {
-      items.push({ label: 'Aptitude Médicale', status: 'expired', date: null });
-    }
-
-    // Taxi
-    if (hasTaxiCard) {
-      // FPC (5 ans)
-      if (taxiFpcDate) {
-        const expiry = new Date(taxiFpcDate);
-        expiry.setFullYear(expiry.getFullYear() + 5);
-        items.push({ label: 'FPC Taxi', status: getStatus(expiry), date: expiry });
-      } else {
-        items.push({ label: 'FPC Taxi', status: 'expired', date: null });
-      }
-
-      // Carte Pro (Date d'expiration directe)
-      if (taxiCardExpiryDate) {
-        const expiry = new Date(taxiCardExpiryDate);
-        items.push({ label: 'Carte Pro Taxi', status: getStatus(expiry), date: expiry });
-      } else {
-        items.push({ label: 'Carte Pro Taxi', status: 'expired', date: null });
-      }
-    }
-
-    // Permis / DEA (Simple check if exists)
-    items.push({ label: 'Diplôme d\'État', status: (hasDea || hasAux) ? 'ok' : 'expired', date: null });
-
-    return items;
-  }, [afgsuDate, medicalExpiryDate, hasDea, hasAux, hasTaxiCard, taxiFpcDate, taxiCardExpiryDate]);
-
-  const modulationEndDate = useMemo(() => {
-    if (!modulationStartDate || !modulationWeeks) return null;
-    try {
-      const start = new Date(modulationStartDate);
-      const weeks = workRegime === 'fortnightly' ? 2 : (parseInt(modulationWeeks) || 4);
-      const end = new Date(start);
-      end.setDate(start.getDate() + (weeks * 7) - 1);
-      return end;
-    } catch (e) {
-      return null;
-    }
-  }, [modulationStartDate, modulationWeeks, workRegime]);
 
   const [isEditingRoles, setIsEditingRoles] = useState(false);
 
@@ -330,12 +217,12 @@ export default function ProfileTab({
   };
 
   return (
-    <div className="p-5 space-y-6 animate-fadeIn pb-32">
+    <div className="py-2 sm:py-4 space-y-5 sm:space-y-6 animate-fadeIn pb-28 sm:pb-32">
       
       {showModulationDateModal && (
-        <div className="fixed inset-0 z-[100] flex items-center justify-center p-6">
+        <div className="fixed inset-0 z-[100] flex items-center justify-center p-4 sm:p-6">
           <div className="absolute inset-0 bg-slate-950/80 backdrop-blur-sm" onClick={() => setShowModulationDateModal(false)} />
-          <div className={`relative w-full max-w-sm p-8 rounded-[40px] border ${darkMode ? 'bg-slate-900 border-white/10' : 'bg-white border-slate-200'} shadow-2xl animate-scaleIn`}>
+          <div className={`relative w-full max-w-md max-h-[90dvh] overflow-y-auto no-scrollbar p-5 sm:p-8 rounded-[32px] sm:rounded-[40px] border ${darkMode ? 'bg-slate-900 border-white/10' : 'bg-white border-slate-200'} shadow-2xl animate-scaleIn`}>
             <div className="w-16 h-16 rounded-3xl bg-indigo-500/10 flex items-center justify-center text-indigo-500 mb-6 mx-auto">
               <CalendarIcon size={32} />
             </div>
@@ -370,11 +257,14 @@ export default function ProfileTab({
         </div>
       )}
 
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 lg:gap-6 items-start">
+        <div className="contents lg:flex lg:flex-col lg:col-span-5 lg:gap-5 min-w-0">
+
       {/* IDENTITY HERO */}
-      <div className={`${bentoCardBase} p-8 flex flex-col items-center text-center`}>
-        <div className="relative mb-6 group cursor-pointer" onClick={handleAvatarClick}>
+      <div className={`order-1 lg:order-none ${bentoCardBase} p-5 sm:p-8 flex flex-col items-center text-center`}>
+        <div className="relative mb-5 sm:mb-6 group cursor-pointer" onClick={handleAvatarClick}>
           <div className="absolute inset-0 bg-indigo-500 blur-2xl opacity-20 animate-pulse" />
-          <div className="relative w-32 h-32 rounded-[40px] p-1 bg-gradient-to-tr from-indigo-500 to-emerald-500 transition-transform group-hover:scale-105">
+          <div className="relative w-24 h-24 sm:w-32 sm:h-32 rounded-[32px] sm:rounded-[40px] p-1 bg-gradient-to-tr from-indigo-500 to-emerald-500 transition-transform group-hover:scale-105">
             <div className={`w-full h-full rounded-[38px] overflow-hidden flex items-center justify-center ${darkMode ? 'bg-slate-950' : 'bg-white'}`}>
               {isUploading ? (
                 <Loader2 className="animate-spin text-indigo-500" size={32} />
@@ -436,9 +326,9 @@ export default function ProfileTab({
 
       {/* MODAL ÉDITION RÔLES */}
       {isEditingRoles && (
-        <div className="fixed inset-0 z-[100] flex items-center justify-center p-6">
+        <div className="fixed inset-0 z-[100] flex items-center justify-center p-4 sm:p-6">
           <div className="absolute inset-0 bg-slate-950/80 backdrop-blur-sm" onClick={() => setIsEditingRoles(false)} />
-          <div className={`relative w-full max-w-sm p-8 rounded-[40px] border ${darkMode ? 'bg-slate-900 border-white/10' : 'bg-white border-slate-200'} shadow-2xl animate-scaleIn`}>
+          <div className={`relative w-full max-w-md max-h-[90dvh] overflow-y-auto no-scrollbar p-5 sm:p-8 rounded-[32px] sm:rounded-[40px] border ${darkMode ? 'bg-slate-900 border-white/10' : 'bg-white border-slate-200'} shadow-2xl animate-scaleIn`}>
             <h3 className={`text-xl font-black mb-6 ${darkMode ? 'text-white' : 'text-slate-900'}`}>Modifier vos métiers</h3>
             
             <div className="space-y-4 mb-8">
@@ -475,9 +365,9 @@ export default function ProfileTab({
 
       {/* MODAL CONFIRMATION RÉINITIALISATION */}
       {showResetConfirm && (
-        <div className="fixed inset-0 z-[101] flex items-center justify-center p-6">
+        <div className="fixed inset-0 z-[101] flex items-center justify-center p-4 sm:p-6">
           <div className="absolute inset-0 bg-slate-950/90 backdrop-blur-md animate-fadeIn" onClick={() => !isResetting && setShowResetConfirm(false)} />
-          <div className={`relative w-full max-w-sm p-8 rounded-[40px] border ${darkMode ? 'bg-slate-900 border-rose-500/30' : 'bg-white border-rose-100'} shadow-[0_30px_100px_rgba(244,63,94,0.2)] animate-popIn`}>
+          <div className={`relative w-full max-w-md max-h-[90dvh] overflow-y-auto no-scrollbar p-5 sm:p-8 rounded-[32px] sm:rounded-[40px] border ${darkMode ? 'bg-slate-900 border-rose-500/30' : 'bg-white border-rose-100'} shadow-[0_30px_100px_rgba(244,63,94,0.2)] animate-popIn`}>
             <div className="w-16 h-16 rounded-3xl bg-rose-500/10 flex items-center justify-center text-rose-500 mb-6 mx-auto">
               <ShieldAlert size={32} />
             </div>
@@ -516,11 +406,15 @@ export default function ProfileTab({
         </div>
       )}
 
+        </div>
+
+        <div className="contents lg:flex lg:flex-col lg:col-span-7 lg:gap-5 min-w-0">
+
       {/* SECTION CONTRAT */}
-      <div className={`${bentoCardBase} p-8`}>
-        <h3 className="text-xs font-black text-slate-400 uppercase tracking-[0.2em] mb-6 flex items-center gap-2"><FileText size={16} /> Section Contrat</h3>
+      <div className={`order-2 lg:order-none ${bentoCardBase} p-5 sm:p-7`}>
+        <h3 className="text-xs font-black text-slate-400 uppercase tracking-[0.2em] mb-5 sm:mb-6 flex items-center gap-2"><FileText size={16} /> Section Contrat</h3>
         
-        <div className="space-y-6">
+        <div className="space-y-5 sm:space-y-6">
           <div className="flex flex-col gap-1">
             <p className={`text-sm font-medium ${darkMode ? 'text-slate-400' : 'text-slate-500'}`}>
               En poste chez <span className="text-indigo-500 font-black uppercase tracking-tight">{companyName || '...'}</span>
@@ -543,26 +437,26 @@ export default function ProfileTab({
             </p>
           </div>
 
-          <div className="h-px bg-white/5 w-full" />
+          <div className={`h-px w-full ${darkMode ? 'bg-white/5' : 'bg-slate-200/70'}`} />
 
-          <div className="grid grid-cols-1 gap-4">
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             {/* Base Hebdomadaire */}
-            <div className={`flex items-center justify-between p-4 rounded-2xl border backdrop-blur-md shadow-sm ${
+            <div className={`flex flex-wrap items-center justify-between gap-2 p-4 rounded-2xl border backdrop-blur-md shadow-sm ${
               darkMode ? 'bg-white/5 border-white/10' : 'bg-white/70 border-white/50'
             }`}>
-              <div className="flex items-center gap-3">
-                <Clock size={16} className="text-indigo-400" />
-                <div className="flex items-center gap-1.5">
-                  <span className={`text-[10px] font-black uppercase tracking-widest ${darkMode ? 'text-slate-400' : 'text-slate-500'}`}>Régime Hebdo</span>
-                  <div className="group relative">
+              <div className="flex items-center gap-2.5 min-w-0">
+                <Clock size={16} className="text-indigo-400 shrink-0" />
+                <div className="flex items-center gap-1.5 min-w-0">
+                  <span className={`text-[10px] font-black uppercase tracking-widest truncate ${darkMode ? 'text-slate-400' : 'text-slate-500'}`}>Régime Hebdo</span>
+                  <div className="group relative shrink-0">
                     <Info size={12} className="text-slate-400 cursor-help transition-colors hover:text-indigo-400" />
-                    <div className="absolute bottom-full left-1/2 -translate-x-1/2 mb-2 w-48 p-2 bg-slate-900 border border-white/10 rounded-xl text-[8px] font-bold text-slate-300 opacity-0 group-hover:opacity-100 pointer-events-none transition-opacity z-50 shadow-2xl">
+                    <div className="absolute bottom-full left-0 sm:left-1/2 sm:-translate-x-1/2 mb-2 w-48 max-w-[calc(100vw-3rem)] p-2 bg-slate-900 border border-white/10 rounded-xl text-[8px] font-bold text-slate-300 opacity-0 group-hover:opacity-100 pointer-events-none transition-opacity z-50 shadow-2xl">
                       Définit votre base d'heures contractuelle par semaine (ex: 35h).
                     </div>
                   </div>
                 </div>
               </div>
-              <div className={`flex items-center justify-between w-[120px] p-1 rounded-xl border ${
+              <div className={`flex items-center justify-between w-[116px] shrink-0 p-1 rounded-xl border ${
                 darkMode ? 'bg-slate-950/20 border-white/10' : 'bg-white/40 border-white'
               }`}>
                 <button 
@@ -590,8 +484,30 @@ export default function ProfileTab({
               </div>
             </div>
 
+            {/* Taux horaire */}
+            <div className={`flex flex-wrap items-center justify-between gap-2 p-4 rounded-2xl border backdrop-blur-md shadow-sm ${
+              darkMode ? 'bg-white/5 border-white/10' : 'bg-white/70 border-white/50'
+            }`}>
+              <div className="flex items-center gap-2.5 min-w-0">
+                <Euro size={16} className="text-emerald-500 shrink-0" />
+                <span className={`text-[10px] font-black uppercase tracking-widest truncate ${darkMode ? 'text-slate-400' : 'text-slate-500'}`}>Taux horaire</span>
+              </div>
+              <div className={`flex items-center gap-1 p-2 rounded-xl border shrink-0 ${
+                darkMode ? 'bg-slate-950/20 border-white/10' : 'bg-white/40 border-white'
+              }`}>
+                <input 
+                  type="number"
+                  step="0.01"
+                  value={hourlyRate}
+                  onChange={(e) => setHourlyRate?.(e.target.value)}
+                  className={`bg-transparent text-sm font-black text-right w-16 sm:w-20 tabular-nums outline-none focus:text-indigo-500 transition-colors ${darkMode ? 'text-white' : 'text-slate-900'}`}
+                />
+                <span className="text-[10px] font-black text-emerald-500 uppercase">€/h</span>
+              </div>
+            </div>
+
             {/* Régime de Travail */}
-            <div className={`flex flex-col gap-4 p-5 rounded-[28px] border backdrop-blur-md shadow-sm ${
+            <div className={`md:col-span-2 flex flex-col gap-4 p-4 sm:p-5 rounded-[24px] sm:rounded-[28px] border backdrop-blur-md shadow-sm ${
               darkMode ? 'bg-white/5 border-white/10' : 'bg-white/70 border-white/50'
             }`}>
               <div className="flex items-center justify-between">
@@ -602,7 +518,7 @@ export default function ProfileTab({
                   <span className={`text-[10px] font-black uppercase tracking-widest ${darkMode ? 'text-slate-400' : 'text-slate-500'}`}>Régime de travail</span>
                 </div>
               </div>
-              <div className="grid grid-cols-2 gap-2">
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
                 {[
                   { id: 'weekly', label: 'Hebdomadaire' },
                   { id: 'fortnightly', label: 'Quinzaine' },
@@ -612,7 +528,7 @@ export default function ProfileTab({
                   <button
                     key={regime.id}
                     onClick={() => setWorkRegime?.(regime.id)}
-                    className={`py-3 rounded-[20px] text-[10px] font-black uppercase tracking-widest transition-all border ${
+                    className={`min-h-[44px] px-2 py-3 rounded-[18px] sm:rounded-[20px] text-[9px] sm:text-[10px] font-black uppercase tracking-wider sm:tracking-widest transition-all border ${
                       workRegime === regime.id 
                         ? 'bg-indigo-600 text-white border-indigo-600 shadow-lg shadow-indigo-600/20' 
                         : (darkMode ? 'bg-slate-950/40 border-white/5 text-slate-500 hover:text-slate-300' : 'bg-white border-slate-100 text-slate-500 hover:bg-slate-50')
@@ -626,7 +542,7 @@ export default function ProfileTab({
 
             {/* Paramètres de Cycle / Modulation */}
             {(workRegime === 'fortnightly' || workRegime === 'modulation') && (
-              <div className={`flex flex-col gap-4 p-5 rounded-[28px] border backdrop-blur-md shadow-sm ${
+              <div className={`md:col-span-2 flex flex-col gap-4 p-4 sm:p-5 rounded-[24px] sm:rounded-[28px] border backdrop-blur-md shadow-sm ${
                 darkMode ? 'bg-white/5 border-white/10' : 'bg-white/70 border-white/50'
               }`}>
                 <div className="flex items-center gap-3 mb-1">
@@ -687,7 +603,7 @@ export default function ProfileTab({
                 </div>
 
                 {modulationStartDate && (
-                  <div className={`p-3 rounded-2xl text-[9px] font-bold uppercase tracking-widest flex items-center justify-between ${
+                  <div className={`p-3 rounded-2xl text-[9px] font-bold uppercase tracking-widest flex flex-wrap items-center justify-between gap-2 ${
                     darkMode ? 'bg-indigo-500/5 text-indigo-400 border border-indigo-500/10' : 'bg-indigo-50 text-indigo-700 border border-indigo-100'
                   }`}>
                     <span>Cycle actif calculé :</span>
@@ -698,7 +614,7 @@ export default function ProfileTab({
             )}
 
             {/* Mode Rémunération */}
-            <div className={`flex flex-col gap-4 p-5 rounded-[28px] border backdrop-blur-md shadow-sm ${
+            <div className={`flex flex-col gap-4 p-4 sm:p-5 rounded-[24px] sm:rounded-[28px] border backdrop-blur-md shadow-sm ${
               darkMode ? 'bg-white/5 border-white/10' : 'bg-white/70 border-white/50'
             }`}>
               <div className="flex items-center justify-between">
@@ -710,7 +626,7 @@ export default function ProfileTab({
                     <span className={`text-[10px] font-black uppercase tracking-widest ${darkMode ? 'text-slate-400' : 'text-slate-500'}`}>Rémunération</span>
                     <div className="group relative">
                       <Info size={12} className="text-slate-400 cursor-help transition-colors hover:text-indigo-400" />
-                      <div className="absolute bottom-full left-1/2 -translate-x-1/2 mb-2 w-56 p-3 bg-slate-900 border border-white/10 rounded-xl text-[8px] font-bold text-slate-300 opacity-0 group-hover:opacity-100 pointer-events-none transition-opacity z-50 shadow-2xl leading-relaxed">
+                      <div className="absolute bottom-full left-0 sm:left-1/2 sm:-translate-x-1/2 mb-2 w-56 max-w-[calc(100vw-3rem)] p-3 bg-slate-900 border border-white/10 rounded-xl text-[8px] font-bold text-slate-300 opacity-0 group-hover:opacity-100 pointer-events-none transition-opacity z-50 shadow-2xl leading-relaxed">
                         <p className="mb-1 text-indigo-400 uppercase tracking-wider">Modes conventionnels :</p>
                         <p className="mb-1 text-white">100% au réel: Amplitude totale - temps de pause saisis.</p>
                         <p className="text-white">90% coefficient: Amplitude x 0.90 (pauses incluses).</p>
@@ -722,7 +638,7 @@ export default function ProfileTab({
               <div className="grid grid-cols-2 gap-2">
                 <button 
                   onClick={() => setPayRateMode('100_percent')}
-                  className={`py-3 rounded-[20px] text-[10px] font-black uppercase tracking-widest transition-all border ${
+                  className={`min-h-[44px] px-2 py-3 rounded-[18px] sm:rounded-[20px] text-[9px] sm:text-[10px] font-black uppercase tracking-wider sm:tracking-widest transition-all border ${
                     payRateMode === '100_percent' 
                       ? 'bg-indigo-600 text-white border-indigo-600 shadow-lg shadow-indigo-600/20' 
                       : (darkMode ? 'bg-slate-950/40 border-white/5 text-slate-500 hover:text-slate-300' : 'bg-white border-slate-100 text-slate-500 hover:bg-slate-50')
@@ -732,7 +648,7 @@ export default function ProfileTab({
                 </button>
                 <button 
                   onClick={() => setPayRateMode('90_percent')}
-                  className={`py-3 rounded-[20px] text-[10px] font-black uppercase tracking-widest transition-all border ${
+                  className={`min-h-[44px] px-2 py-3 rounded-[18px] sm:rounded-[20px] text-[9px] sm:text-[10px] font-black uppercase tracking-wider sm:tracking-widest transition-all border ${
                     payRateMode === '90_percent' 
                       ? 'bg-indigo-600 text-white border-indigo-600 shadow-lg shadow-indigo-600/20' 
                       : (darkMode ? 'bg-slate-950/40 border-white/5 text-slate-500 hover:text-slate-300' : 'bg-white border-slate-100 text-slate-500 hover:bg-slate-50')
@@ -743,39 +659,18 @@ export default function ProfileTab({
               </div>
             </div>
 
-            <div className={`flex items-center justify-between p-4 rounded-2xl border backdrop-blur-md shadow-sm ${
-              darkMode ? 'bg-white/5 border-white/10' : 'bg-white/70 border-white/50'
-            }`}>
-              <div className="flex items-center gap-3">
-                <Euro size={16} className="text-emerald-500" />
-                <span className={`text-[10px] font-black uppercase tracking-widest ${darkMode ? 'text-slate-400' : 'text-slate-500'}`}>Taux horaire</span>
-              </div>
-              <div className={`flex items-center gap-1 p-2 rounded-xl border ${
-                darkMode ? 'bg-slate-950/20 border-white/10' : 'bg-white/40 border-white'
-              }`}>
-                <input 
-                  type="number"
-                  step="0.01"
-                  value={hourlyRate}
-                  onChange={(e) => setHourlyRate?.(e.target.value)}
-                  className={`bg-transparent text-sm font-black text-right w-20 outline-none focus:text-indigo-500 transition-colors ${darkMode ? 'text-white' : 'text-slate-900'}`}
-                />
-                <span className="text-[10px] font-black text-emerald-500 uppercase">€/h</span>
-              </div>
-            </div>
-
             {/* Congés Payés restants & Mode Calcul */}
-            <div className={`flex flex-col gap-4 p-5 rounded-[28px] border backdrop-blur-md shadow-sm ${
+            <div className={`flex flex-col gap-4 p-4 sm:p-5 rounded-[24px] sm:rounded-[28px] border backdrop-blur-md shadow-sm ${
               darkMode ? 'bg-white/5 border-white/10' : 'bg-white/70 border-white/50'
             }`}>
-              <div className="flex items-center justify-between">
-                <div className="flex items-center gap-3">
-                  <div className={`p-2 rounded-xl ${darkMode ? 'bg-orange-500/10' : 'bg-orange-50'}`}>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <div className={`p-2 rounded-xl shrink-0 ${darkMode ? 'bg-orange-500/10' : 'bg-orange-50'}`}>
                     <CalendarIcon size={16} className="text-orange-500" />
                   </div>
-                  <span className={`text-[10px] font-black uppercase tracking-widest ${darkMode ? 'text-slate-400' : 'text-slate-500'}`}>Gestion des Congés</span>
+                  <span className={`text-[10px] font-black uppercase tracking-widest truncate ${darkMode ? 'text-slate-400' : 'text-slate-500'}`}>Gestion des Congés</span>
                 </div>
-                <div className={`flex items-center gap-1 p-2 rounded-xl border ${
+                <div className={`flex items-center gap-1 p-2 rounded-xl border shrink-0 ${
                   darkMode ? 'bg-slate-950/20 border-white/10' : 'bg-white/40 border-white'
                 }`}>
                   <input 
@@ -784,7 +679,7 @@ export default function ProfileTab({
                     min="0"
                     value={initialCpBalance}
                     onChange={(e) => setInitialCpBalance(parseFloat(e.target.value) || 0)}
-                    className={`bg-transparent text-sm font-black text-right w-16 outline-none focus:text-orange-500 transition-colors ${darkMode ? 'text-white' : 'text-slate-900'}`}
+                    className={`bg-transparent text-sm font-black text-right w-14 sm:w-16 tabular-nums outline-none focus:text-orange-500 transition-colors ${darkMode ? 'text-white' : 'text-slate-900'}`}
                   />
                   <span className="text-[10px] font-bold text-slate-500 uppercase">jours</span>
                 </div>
@@ -793,7 +688,7 @@ export default function ProfileTab({
               <div className="grid grid-cols-2 gap-2">
                 <button
                   onClick={() => setCpCalculationMode?.('25')}
-                  className={`py-3 rounded-[20px] font-black text-[10px] uppercase tracking-widest transition-all border ${
+                  className={`min-h-[44px] px-2 py-3 rounded-[18px] sm:rounded-[20px] font-black text-[9px] sm:text-[10px] uppercase tracking-wider sm:tracking-widest transition-all border ${
                     cpCalculationMode === '25' 
                       ? 'bg-orange-600 text-white border-orange-600 shadow-lg shadow-orange-600/20' 
                       : (darkMode ? 'bg-slate-950/40 border-white/5 text-slate-500 hover:text-slate-300' : 'bg-white border-slate-100 text-slate-500 hover:bg-slate-50')
@@ -803,7 +698,7 @@ export default function ProfileTab({
                 </button>
                 <button
                   onClick={() => setCpCalculationMode?.('30')}
-                  className={`py-3 rounded-[20px] font-black text-[10px] uppercase tracking-widest transition-all border ${
+                  className={`min-h-[44px] px-2 py-3 rounded-[18px] sm:rounded-[20px] font-black text-[9px] sm:text-[10px] uppercase tracking-wider sm:tracking-widest transition-all border ${
                     cpCalculationMode === '30' 
                       ? 'bg-orange-600 text-white border-orange-600 shadow-lg shadow-orange-600/20' 
                       : (darkMode ? 'bg-slate-950/40 border-white/5 text-slate-500 hover:text-slate-300' : 'bg-white border-slate-100 text-slate-500 hover:bg-slate-50')
@@ -815,7 +710,7 @@ export default function ProfileTab({
             </div>
 
             {/* Missions Complémentaires */}
-            <div className={`flex flex-col gap-4 p-5 rounded-[28px] border backdrop-blur-md shadow-sm ${
+            <div className={`md:col-span-2 flex flex-col gap-4 p-4 sm:p-5 rounded-[24px] sm:rounded-[28px] border backdrop-blur-md shadow-sm ${
               darkMode ? 'bg-white/5 border-white/10' : 'bg-white/70 border-white/50'
             }`}>
               <div className="flex items-center justify-between mb-1">
@@ -827,7 +722,7 @@ export default function ProfileTab({
                 </div>
               </div>
 
-              <div className="grid grid-cols-2 gap-2">
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
                 {[
                   { id: 'none', label: 'Aucune' },
                   { id: 'type_1', label: 'Type 1 (+2%)' },
@@ -837,7 +732,7 @@ export default function ProfileTab({
                   <button
                     key={type.id}
                     onClick={() => setSupplementaryTaskType?.(type.id as any)}
-                    className={`py-3 rounded-xl font-black text-[10px] uppercase tracking-widest transition-all border ${
+                    className={`min-h-[44px] px-2 py-3 rounded-xl font-black text-[9px] sm:text-[10px] uppercase tracking-wider sm:tracking-widest transition-all border ${
                       supplementaryTaskType === type.id 
                         ? 'bg-indigo-600 text-white border-indigo-600 shadow-lg shadow-indigo-600/20' 
                         : (darkMode ? 'bg-slate-950/40 border-white/5 text-slate-500 hover:text-slate-300' : 'bg-white border-slate-100 text-slate-500 hover:bg-slate-50')
@@ -853,14 +748,14 @@ export default function ProfileTab({
                 <div className={`mt-2 p-4 rounded-2xl border backdrop-blur-md ${
                   darkMode ? 'bg-emerald-500/5 border-emerald-500/10' : 'bg-emerald-500/5 border-white shadow-sm'
                 }`}>
-                  <div className="flex justify-between items-center">
-                    <div className="flex flex-col">
+                  <div className="flex flex-wrap justify-between items-center gap-2">
+                    <div className="flex flex-col min-w-0">
                       <span className="text-[10px] font-black text-slate-400 uppercase tracking-widest">Majoration Mission</span>
                       <span className="text-[8px] font-bold text-emerald-500/60 uppercase tracking-widest mt-0.5 italic leading-none">
                         {supplementaryTaskType === 'type_1' ? 'Conduite non sanitaire, corps...' : supplementaryTaskType === 'type_2' ? 'Taxi, Funéraire...' : 'Régulation, Mécanique...'}
                       </span>
                     </div>
-                    <span className="text-sm font-black text-emerald-500">
+                    <span className="text-sm font-black text-emerald-500 tabular-nums shrink-0">
                       {(parseFloat(hourlyRate || '0') * (1 + (supplementaryTaskType === 'type_1' ? 0.02 : supplementaryTaskType === 'type_2' ? 0.05 : 0.10))).toFixed(2)} €/h
                     </span>
                   </div>
@@ -870,11 +765,11 @@ export default function ProfileTab({
 
             {/* Majoration Ancienneté - Conditionnelle */}
             {seniorityInfo?.bonus && seniorityInfo.bonus > 0 ? (
-              <div className={`p-4 rounded-2xl border backdrop-blur-md ${
+              <div className={`md:col-span-2 p-4 rounded-2xl border backdrop-blur-md ${
                 darkMode ? 'bg-indigo-500/5 border-indigo-500/10' : 'bg-indigo-500/5 border-white shadow-sm'
               }`}>
-                <div className="flex justify-between items-center">
-                  <div className="flex flex-col">
+                <div className="flex flex-wrap justify-between items-center gap-2">
+                  <div className="flex flex-col min-w-0">
                     <span className="text-[10px] font-black text-slate-400 uppercase tracking-widest">Majoration Ancienneté</span>
                     <span className="text-[8px] font-bold text-indigo-500/80 uppercase tracking-widest mt-0.5">
                       {seniorityInfo.years} an{seniorityInfo.years > 1 ? 's' : ''} d'ancienneté • Taux appliqué : +{(seniorityInfo.bonus * 100).toFixed(0)}%
@@ -883,7 +778,7 @@ export default function ProfileTab({
                       Incrémenté uniquement à la date anniversaire du contrat {seniorityInfo.nextAnniversaryText ? `(prochaine le ${seniorityInfo.nextAnniversaryText})` : ''}
                     </span>
                   </div>
-                  <span className="text-sm font-black text-indigo-400">
+                  <span className="text-sm font-black text-indigo-400 tabular-nums shrink-0">
                     {(parseFloat(hourlyRate || '0') * (1 + seniorityInfo.bonus)).toFixed(2)} €/h
                   </span>
                 </div>
@@ -891,15 +786,15 @@ export default function ProfileTab({
             ) : null}
 
             {/* Mode d'affichage de la prime d'ancienneté */}
-            <div className={`flex flex-col gap-3 p-5 rounded-[28px] border backdrop-blur-md shadow-sm ${
+            <div className={`md:col-span-2 flex flex-col gap-3 p-4 sm:p-5 rounded-[24px] sm:rounded-[28px] border backdrop-blur-md shadow-sm ${
               darkMode ? 'bg-white/5 border-white/10' : 'bg-white/70 border-white/50'
             }`}>
               <div className="flex items-center justify-between mb-1">
                 <div className="flex items-center gap-3">
-                  <div className={`p-2 rounded-xl ${darkMode ? 'bg-indigo-500/10' : 'bg-indigo-50'}`}>
+                  <div className={`p-2 rounded-xl shrink-0 ${darkMode ? 'bg-indigo-500/10' : 'bg-indigo-50'}`}>
                     <Receipt size={16} className="text-indigo-500" />
                   </div>
-                  <div>
+                  <div className="min-w-0">
                     <span className={`text-[10px] font-black uppercase tracking-widest block ${darkMode ? 'text-slate-200' : 'text-slate-700'}`}>
                       Mode d'affichage de la prime d'ancienneté
                     </span>
@@ -911,7 +806,7 @@ export default function ProfileTab({
               </div>
 
               {/* Options Radio / Buttons */}
-              <div className="flex flex-col gap-2.5">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                 {/* Option A : Ligne séparée */}
                 <button
                   type="button"
@@ -922,8 +817,8 @@ export default function ProfileTab({
                       : (darkMode ? 'bg-slate-950/40 border-white/5 hover:border-white/15' : 'bg-white border-slate-100 hover:border-slate-200 shadow-sm')
                   }`}
                 >
-                  <div className="flex items-center justify-between">
-                    <div className="flex items-center gap-2.5">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex items-center gap-2.5 min-w-0">
                       <div className={`w-4 h-4 rounded-full border flex items-center justify-center shrink-0 ${
                         seniorityBonusDisplayMode === 'separate_line' ? 'border-indigo-600 bg-indigo-600' : 'border-slate-400'
                       }`}>
@@ -939,7 +834,7 @@ export default function ProfileTab({
                       Par défaut
                     </span>
                   </div>
-                  <p className="text-[10px] text-slate-400 pl-6.5 leading-relaxed font-medium">
+                  <p className="text-[10px] text-slate-400 sm:pl-6 leading-relaxed font-medium">
                     Le taux horaire reste le taux de base. La prime d'ancienneté est calculée et affichée sur une ligne distincte dans le récapitulatif.
                   </p>
                 </button>
@@ -954,8 +849,8 @@ export default function ProfileTab({
                       : (darkMode ? 'bg-slate-950/40 border-white/5 hover:border-white/15' : 'bg-white border-slate-100 hover:border-slate-200 shadow-sm')
                   }`}
                 >
-                  <div className="flex items-center justify-between">
-                    <div className="flex items-center gap-2.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-2.5 min-w-0">
                       <div className={`w-4 h-4 rounded-full border flex items-center justify-center shrink-0 ${
                         seniorityBonusDisplayMode === 'integrated_rate' ? 'border-indigo-600 bg-indigo-600' : 'border-slate-400'
                       }`}>
@@ -968,7 +863,7 @@ export default function ProfileTab({
                       </span>
                     </div>
                   </div>
-                  <p className="text-[10px] text-slate-400 pl-6.5 leading-relaxed font-medium">
+                  <p className="text-[10px] text-slate-400 sm:pl-6 leading-relaxed font-medium">
                     La prime d'ancienneté est directement intégrée dans le taux horaire de base (ex: {(parseFloat(hourlyRate || '13.31')).toFixed(2)} € + {((seniorityInfo?.bonus || 0.02) * 100).toFixed(0)}% = {(parseFloat(hourlyRate || '13.31') * (1 + (seniorityInfo?.bonus || 0.02))).toFixed(2)} €/h).
                   </p>
                 </button>
@@ -978,17 +873,17 @@ export default function ProfileTab({
               <div className={`mt-1 p-3.5 rounded-2xl border ${
                 darkMode ? 'bg-indigo-950/30 border-indigo-500/20' : 'bg-indigo-50/50 border-indigo-100'
               }`}>
-                <div className="flex items-center justify-between text-[10px]">
+                <div className="flex flex-wrap items-center justify-between gap-2 text-[10px]">
                   <span className="font-bold text-slate-400 uppercase tracking-widest">
                     {seniorityBonusDisplayMode === 'separate_line' ? 'Taux horaire appliqué (Base)' : 'Taux horaire appliqué (Majoré)'}
                   </span>
-                  <span className="font-black text-indigo-500 text-xs">
+                  <span className="font-black text-indigo-500 text-xs tabular-nums">
                     {seniorityBonusDisplayMode === 'separate_line'
                       ? (parseFloat(hourlyRate || '0') * (1 + (supplementaryTaskType === 'type_1' ? 0.02 : supplementaryTaskType === 'type_2' ? 0.05 : supplementaryTaskType === 'type_3' ? 0.10 : 0))).toFixed(2)
                       : effectiveHourlyRate} €/h
                   </span>
                 </div>
-                <div className="flex items-center justify-between text-[10px] mt-1.5 pt-1.5 border-t border-indigo-500/10">
+                <div className="flex flex-wrap items-center justify-between gap-2 text-[10px] mt-1.5 pt-1.5 border-t border-indigo-500/10">
                   <span className="font-medium text-slate-400">
                     Prime d'ancienneté (+{((seniorityInfo?.bonus || 0) * 100).toFixed(0)}%)
                   </span>
@@ -1001,22 +896,22 @@ export default function ProfileTab({
 
             {/* Taux Horaire Final Récapitulatif - Toujours visible si majorations actives */}
             {( (seniorityInfo?.bonus && seniorityInfo.bonus > 0) || (supplementaryTaskType !== 'none') ) && (
-              <div className={`p-5 rounded-3xl border-2 shadow-lg backdrop-blur-md ${
+              <div className={`md:col-span-2 p-4 sm:p-5 rounded-3xl border-2 shadow-lg backdrop-blur-md ${
                 darkMode ? 'bg-indigo-500/5 border-indigo-500/20 shadow-indigo-500/5' : 'bg-white/90 border-white'
               }`}>
-                <div className="flex justify-between items-center">
-                  <div className="flex flex-col">
+                <div className="flex flex-wrap justify-between items-center gap-3">
+                  <div className="flex flex-col min-w-0">
                     <span className="text-[10px] font-black text-indigo-500 uppercase tracking-widest mb-1">
                       {seniorityBonusDisplayMode === 'separate_line' ? 'Taux de base appliqué' : 'Taux horaire majoré'}
                     </span>
-                    <span className="text-[9px] font-bold text-slate-500 uppercase tracking-widest leading-tight max-w-[200px]">
+                    <span className="text-[9px] font-bold text-slate-500 uppercase tracking-widest leading-tight max-w-[260px]">
                       {seniorityBonusDisplayMode === 'separate_line'
                         ? `Prime d'ancienneté (+${((seniorityInfo?.bonus || 0) * 100).toFixed(0)}%) calculée sur ligne séparée`
                         : `Cumul : base + ${(((seniorityInfo?.bonus || 0) + (supplementaryTaskType === 'type_1' ? 0.02 : supplementaryTaskType === 'type_2' ? 0.05 : supplementaryTaskType === 'type_3' ? 0.10 : 0)) * 100).toFixed(0)}% de majorations`}
                     </span>
                   </div>
-                  <div className="flex items-baseline gap-1">
-                    <span className="text-xl font-black text-indigo-500">
+                  <div className="flex items-baseline gap-1 shrink-0">
+                    <span className="text-xl font-black text-indigo-500 tabular-nums">
                       {seniorityBonusDisplayMode === 'separate_line'
                         ? (parseFloat(hourlyRate || '0') * (1 + (supplementaryTaskType === 'type_1' ? 0.02 : supplementaryTaskType === 'type_2' ? 0.05 : supplementaryTaskType === 'type_3' ? 0.10 : 0))).toFixed(2)
                         : effectiveHourlyRate}
@@ -1030,28 +925,32 @@ export default function ProfileTab({
         </div>
       </div>
 
+        </div>
+
+        <div className="contents lg:flex lg:flex-col lg:col-span-5 lg:gap-5 min-w-0">
+
       {/* SECTION APPLICATION HORS-LIGNE & AUTONOME */}
-      <div className={`${bentoCardBase} p-8 space-y-4`}>
-        <div className="flex items-center justify-between">
-          <div className="flex items-center gap-3">
-            <div className="p-2 rounded-xl bg-emerald-500/10 text-emerald-400">
+      <div className={`order-3 lg:order-none ${bentoCardBase} p-5 sm:p-7 space-y-4`}>
+        <div className="flex items-center justify-between gap-3">
+          <div className="flex items-center gap-3 min-w-0">
+            <div className="p-2 rounded-xl bg-emerald-500/10 text-emerald-500 shrink-0">
               <ShieldCheck size={18} />
             </div>
-            <div>
-              <h3 className="text-xs font-black uppercase tracking-[0.2em] text-white">Mode 100% Hors-Ligne & Veille</h3>
+            <div className="min-w-0">
+              <h3 className={`text-xs font-black uppercase tracking-[0.15em] sm:tracking-[0.2em] ${darkMode ? 'text-white' : 'text-slate-900'}`}>Mode 100% Hors-Ligne & Veille</h3>
               <p className="text-[10px] text-slate-400 font-medium">Fonctionne téléphone éteint et sans réseau</p>
             </div>
           </div>
         </div>
-        <p className="text-xs text-slate-300 leading-relaxed">
+        <p className={`text-xs leading-relaxed ${darkMode ? 'text-slate-300' : 'text-slate-600'}`}>
           AmbuFlow utilise des horodatages réels basés sur l'horloge interne de votre appareil. Vos pointages, amplitudes et pauses continuent avec exactitude même si votre téléphone est éteint, déchargé ou redémarré.
         </p>
         <PWAInstallButton variant="full" />
       </div>
 
       {/* SECTION PARAMÈTRES */}
-      <div className={`${bentoCardBase} p-8`}>
-        <h3 className="text-xs font-black text-slate-400 uppercase tracking-[0.2em] mb-6 flex items-center gap-2"><Settings size={16} /> Section Paramètres</h3>
+      <div className={`order-4 lg:order-none ${bentoCardBase} p-5 sm:p-7`}>
+        <h3 className="text-xs font-black text-slate-400 uppercase tracking-[0.2em] mb-5 sm:mb-6 flex items-center gap-2"><Settings size={16} /> Section Paramètres</h3>
         <div className="space-y-6">
           <div className="space-y-4">
             <div className="flex items-center justify-between">
@@ -1074,9 +973,9 @@ export default function ProfileTab({
             </div>
 
             <div className="space-y-2 pt-1">
-              <div className="flex items-center justify-between">
+              <div className="flex flex-wrap items-center justify-between gap-2">
                 <span className="text-xs font-bold text-slate-400 uppercase tracking-wider flex items-center gap-1.5">
-                  <Sun size={13} className="text-amber-500" /> Bascule manuelle (Clair / Sombre)
+                  <Sun size={13} className="text-amber-500 shrink-0" /> Bascule manuelle (Clair / Sombre)
                 </span>
                 {!followSystemTheme && (
                   <span className="text-[9px] font-black uppercase tracking-wider px-2 py-0.5 rounded-full bg-indigo-500/10 text-indigo-400 border border-indigo-500/20">
@@ -1117,28 +1016,13 @@ export default function ProfileTab({
             </div>
           </div>
 
-          <div className="flex items-center justify-between">
-            <div className="flex items-center gap-3">
-              <div className="p-2 rounded-xl bg-amber-500/10 text-amber-500">
-                <Bell size={18} />
-              </div>
-              <span className="text-sm font-bold">Notifications Push</span>
-            </div>
-            <button 
-              onClick={() => setPushEnabled(!pushEnabled)} 
-              className={`w-12 h-6 rounded-full relative transition-all ${pushEnabled ? 'bg-indigo-600' : 'bg-slate-700'}`}
-            >
-              <div className={`absolute top-1 w-4 h-4 rounded-full bg-white transition-all ${pushEnabled ? 'left-7' : 'left-1'}`} />
-            </button>
-          </div>
-
           <div className="flex flex-col gap-2">
-            <div className="flex items-center justify-between">
-              <div className="flex items-center gap-3">
-                <div className="p-2 rounded-xl bg-emerald-500/10 text-emerald-500">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-3 min-w-0">
+                <div className="p-2 rounded-xl bg-emerald-500/10 text-emerald-500 shrink-0">
                   <Clock size={18} />
                 </div>
-                <div>
+                <div className="min-w-0">
                   <span className="text-sm font-bold block">Prise de poste auto</span>
                   <span className="text-[10px] text-slate-500 font-medium">Démarre le service automatiquement</span>
                 </div>
@@ -1151,30 +1035,29 @@ export default function ProfileTab({
                     setHeureEmbauchePrevue?.("06:30");
                   }
                 }} 
-                className={`w-12 h-6 rounded-full relative transition-all ${heureEmbauchePrevue ? 'bg-indigo-600' : 'bg-slate-700'}`}
+                className={`w-12 h-6 rounded-full relative transition-all shrink-0 ${heureEmbauchePrevue ? 'bg-indigo-600' : 'bg-slate-700'}`}
               >
                 <div className={`absolute top-1 w-4 h-4 rounded-full bg-white transition-all ${heureEmbauchePrevue ? 'left-7' : 'left-1'}`} />
               </button>
             </div>
 
             {heureEmbauchePrevue && (
-              <div className="flex items-center justify-between pl-11 pt-1">
+              <div className="flex flex-wrap items-center justify-between gap-2 pl-0 sm:pl-11 pt-1">
                 <span className="text-xs text-slate-400">Heure de démarrage :</span>
-                <input 
-                  type="time" 
-                  value={heureEmbauchePrevue} 
-                  onChange={(e) => setHeureEmbauchePrevue?.(e.target.value)}
-                  className={`text-xs px-2 py-1 rounded-lg border focus:outline-none focus:ring-1 focus:ring-indigo-500 ${
-                    darkMode 
-                      ? 'bg-slate-950/40 border-white/10 text-white' 
-                      : 'bg-white border-slate-200 text-slate-800 shadow-sm'
-                  }`}
+                <QuickTimePicker
+                  darkMode={darkMode}
+                  label="Prise de poste auto"
+                  presetKind="auto"
+                  variant="compact"
+                  accentColor="emerald"
+                  value={heureEmbauchePrevue}
+                  onChange={(val) => setHeureEmbauchePrevue?.(val)}
                 />
               </div>
             )}
           </div>
 
-          <div className="pt-6 border-t border-white/5">
+          <div className={`pt-6 border-t ${darkMode ? 'border-white/5' : 'border-slate-200/70'}`}>
             <div className="mb-4">
               <h4 className="text-[10px] font-black text-rose-500 uppercase tracking-[0.2em] mb-1">Zone de Danger</h4>
               <p className="text-[9px] font-medium text-slate-500 uppercase tracking-widest leading-relaxed">
@@ -1183,7 +1066,7 @@ export default function ProfileTab({
             </div>
             <button 
               onClick={() => setShowResetConfirm(true)} 
-              className="w-full p-4 rounded-2xl bg-rose-500/10 border border-rose-500/20 flex items-center justify-center gap-3 group active:scale-[0.98] transition-all hover:bg-rose-500/20 shadow-lg shadow-rose-500/5"
+              className="w-full min-h-[48px] p-4 rounded-2xl bg-rose-500/10 border border-rose-500/20 flex items-center justify-center gap-3 group active:scale-[0.98] transition-all hover:bg-rose-500/20 shadow-lg shadow-rose-500/5"
             >
               <Trash2 size={18} className="text-rose-500" />
               <span className="font-black uppercase tracking-widest text-[10px] text-rose-500">Supprimer mon compte</span>
@@ -1193,10 +1076,10 @@ export default function ProfileTab({
       </div>
 
       {/* ACTIONS */}
-      <div className="space-y-4">
+      <div className="order-5 lg:order-none space-y-4">
         <button 
           onClick={onLogout} 
-          className={`w-full p-6 rounded-[32px] border flex items-center justify-center gap-4 group active:scale-[0.98] transition-all shadow-xl backdrop-blur-xl ${
+          className={`w-full p-5 sm:p-6 rounded-[28px] sm:rounded-[32px] border flex items-center justify-center gap-4 group active:scale-[0.98] transition-all shadow-xl backdrop-blur-xl ${
             darkMode ? 'bg-slate-900 border-white/5' : 'bg-white/80 border-white/40'
           }`}
         >
@@ -1205,6 +1088,8 @@ export default function ProfileTab({
           </div>
           <span className={`font-black uppercase tracking-[0.2em] text-[11px] ${darkMode ? 'text-slate-200' : 'text-slate-600'}`}>Se déconnecter</span>
         </button>
+      </div>
+        </div>
       </div>
     </div>
   );

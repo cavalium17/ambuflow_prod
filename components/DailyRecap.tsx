@@ -6,9 +6,7 @@ import {
   Utensils, 
   Euro, 
   TrendingUp, 
-  Trophy, 
   ChevronRight,
-  Sparkles,
   Zap,
   Coffee,
   Edit,
@@ -18,7 +16,8 @@ import {
   Building2
 } from 'lucide-react';
 import { Shift, UserStats } from '../types';
-import { getFrenchPublicHolidays, isSundayOrHoliday, toMinutes } from '../src/lib/dateUtils';
+import { isSundayOrHoliday, toMinutes } from '../src/lib/dateUtils';
+import { QuickTimePicker } from './QuickTimePicker';
 
 interface DailyRecapProps {
   shift: Shift;
@@ -31,7 +30,6 @@ interface DailyRecapProps {
 
 const DailyRecap: React.FC<DailyRecapProps> = ({ 
   shift: initialShift, 
-  userStats, 
   hourlyRate, 
   onClose, 
   darkMode,
@@ -131,7 +129,7 @@ const DailyRecap: React.FC<DailyRecapProps> = ({
     });
 
     const effMin = Math.max(0, isNaN(ampMin) ? 0 : ampMin - (isNaN(breakMin) ? 0 : breakMin));
-    const hourly = parseFloat(hourlyRate) || 11.65;
+    const hourly = parseFloat(hourlyRate) || 12.79;
     
     // Nouvelles indemnités
     let totalAllowances = 0;
@@ -141,7 +139,7 @@ const DailyRecap: React.FC<DailyRecapProps> = ({
     const safeEffMin = isNaN(effMin) ? 0 : effMin;
 
     // 1. Repas (15.54€)
-    if (startMin <= 660 && endMin >= 870 && hasExternalBreak) {
+    if (startMin <= 660 && (endMin >= 870 || endMin < startMin) && hasExternalBreak) {
       totalAllowances += 15.54;
     }
 
@@ -154,7 +152,7 @@ const DailyRecap: React.FC<DailyRecapProps> = ({
     }
 
     // 3. Spéciale (4.34€)
-    if (hasExternalBreak && (startMin < 300 || endMin > 1260)) {
+    if (hasExternalBreak && (startMin < 300 || endMin > 1260 || endMin < startMin)) {
       totalAllowances += 4.34;
     }
 
@@ -181,43 +179,43 @@ const DailyRecap: React.FC<DailyRecapProps> = ({
       <div className={`fixed inset-0 transition-colors duration-700 ${darkMode ? 'bg-slate-950/95' : 'bg-slate-50/95'} backdrop-blur-3xl`} />
       
       <div className="relative min-h-full flex flex-col items-center p-4 sm:p-8">
-        <div className="w-full max-w-md flex flex-col space-y-8 animate-slideUp py-12">
+        <div className="w-full max-w-lg flex flex-col space-y-6 sm:space-y-8 animate-slideUp py-6 sm:py-12">
           <div className="text-center space-y-4">
             <div className="relative inline-block">
               <div className="absolute inset-0 bg-emerald-500 blur-3xl opacity-30 animate-pulse" />
-              <div className="relative w-24 h-24 bg-gradient-to-br from-emerald-500 to-emerald-700 rounded-[32px] mx-auto flex items-center justify-center shadow-2xl border border-white/20 animate-bounce-slow">
-                <CheckCircle2 size={48} className="text-white" strokeWidth={2.5} />
+              <div className="relative w-20 h-20 sm:w-24 sm:h-24 bg-gradient-to-br from-emerald-500 to-emerald-700 rounded-[28px] sm:rounded-[32px] mx-auto flex items-center justify-center shadow-2xl border border-white/20 animate-bounce-slow">
+                <CheckCircle2 size={42} className="text-white sm:w-12 sm:h-12" strokeWidth={2.5} />
               </div>
             </div>
             <div className="space-y-1">
-              <h2 className={`text-4xl font-black tracking-tighter ${darkMode ? 'text-white' : 'text-slate-900'}`}>Mission Terminée</h2>
+              <h2 className={`text-3xl sm:text-4xl font-black tracking-tighter ${darkMode ? 'text-white' : 'text-slate-900'}`}>Mission Terminée</h2>
               <p className="text-slate-500 font-bold uppercase tracking-[0.2em] text-[10px]">Indemnités conventionnelles incluses</p>
             </div>
           </div>
 
-          <div className="grid grid-cols-2 gap-4">
-            <div className={`p-6 rounded-[32px] border ${darkMode ? 'bg-white/5 border-white/10' : 'bg-white border-slate-100 shadow-xl shadow-slate-200/40'} space-y-2`}>
+          <div className="grid grid-cols-2 gap-3 sm:gap-4">
+            <div className={`p-4 sm:p-6 rounded-[26px] sm:rounded-[32px] border ${darkMode ? 'bg-white/5 border-white/10' : 'bg-white border-slate-100 shadow-xl shadow-slate-200/40'} space-y-2`}>
               <div className="flex items-center gap-2 text-indigo-500">
                 <Clock size={16} />
                 <span className="text-[9px] font-black uppercase tracking-widest">Amplitude</span>
               </div>
-              <p className={`text-2xl font-black tracking-tight ${darkMode ? 'text-white' : 'text-slate-900'}`}>{stats.amplitude}</p>
+              <p className={`text-xl sm:text-2xl font-black tracking-tight tabular-nums ${darkMode ? 'text-white' : 'text-slate-900'}`}>{stats.amplitude}</p>
             </div>
 
-            <div className={`p-6 rounded-[32px] border ${darkMode ? 'bg-white/5 border-white/10' : 'bg-white border-slate-100 shadow-xl shadow-slate-200/40'} space-y-2`}>
+            <div className={`p-4 sm:p-6 rounded-[26px] sm:rounded-[32px] border ${darkMode ? 'bg-white/5 border-white/10' : 'bg-white border-slate-100 shadow-xl shadow-slate-200/40'} space-y-2`}>
               <div className="flex items-center gap-2 text-emerald-500">
                 <TrendingUp size={16} />
                 <span className="text-[9px] font-black uppercase tracking-widest">Gains Journée</span>
               </div>
-              <p className={`text-2xl font-black tracking-tight ${darkMode ? 'text-white' : 'text-slate-900'}`}>{stats.gains}€</p>
+              <p className={`text-xl sm:text-2xl font-black tracking-tight tabular-nums ${darkMode ? 'text-white' : 'text-slate-900'}`}>{stats.gains}€</p>
             </div>
 
-            <div className={`p-6 rounded-[32px] border ${darkMode ? 'bg-white/5 border-white/10' : 'bg-white border-slate-100 shadow-xl shadow-slate-200/40'} space-y-2 col-span-2`}>
+            <div className={`p-4 sm:p-6 rounded-[26px] sm:rounded-[32px] border ${darkMode ? 'bg-white/5 border-white/10' : 'bg-white border-slate-100 shadow-xl shadow-slate-200/40'} space-y-2 col-span-2`}>
               <div className="flex items-center gap-2 text-amber-500">
                 <Euro size={16} />
                 <span className="text-[9px] font-black uppercase tracking-widest">Total Ind.</span>
               </div>
-              <p className={`text-2xl font-black tracking-tight ${darkMode ? 'text-white' : 'text-slate-900'}`}>{stats.allowanceAmount}€</p>
+              <p className={`text-xl sm:text-2xl font-black tracking-tight tabular-nums ${darkMode ? 'text-white' : 'text-slate-900'}`}>{stats.allowanceAmount}€</p>
             </div>
           </div>
 
@@ -309,20 +307,22 @@ const DailyRecap: React.FC<DailyRecapProps> = ({
               <div className="grid grid-cols-2 gap-4">
                 <div className="space-y-2">
                   <label className="text-[10px] font-black text-indigo-500 uppercase tracking-widest block px-1">Début</label>
-                  <input 
-                    type="time" 
-                    className={`w-full p-4 rounded-2xl border font-black outline-none ${darkMode ? 'bg-slate-950 border-white/5 text-white' : 'bg-slate-50 border-slate-200 text-slate-900'}`}
+                  <QuickTimePicker
+                    darkMode={darkMode}
+                    label={editingItem.type === 'break' ? 'Début de pause' : 'Heure de début'}
+                    presetKind={editingItem.type === 'break' ? 'break' : 'start'}
                     value={editData.start}
-                    onChange={(e) => setEditData({ ...editData, start: e.target.value })}
+                    onChange={(val) => setEditData({ ...editData, start: val })}
                   />
                 </div>
                 <div className="space-y-2">
                   <label className="text-[10px] font-black text-indigo-500 uppercase tracking-widest block px-1">Fin</label>
-                  <input 
-                    type="time" 
-                    className={`w-full p-4 rounded-2xl border font-black outline-none ${darkMode ? 'bg-slate-950 border-white/5 text-white' : 'bg-slate-50 border-slate-200 text-slate-900'}`}
+                  <QuickTimePicker
+                    darkMode={darkMode}
+                    label={editingItem.type === 'break' ? 'Fin de pause' : 'Heure de fin'}
+                    presetKind="end"
                     value={editData.end}
-                    onChange={(e) => setEditData({ ...editData, end: e.target.value })}
+                    onChange={(val) => setEditData({ ...editData, end: val })}
                   />
                 </div>
               </div>

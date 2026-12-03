@@ -7,17 +7,8 @@ import {
   Trash2, 
   Edit, 
   Calendar, 
-  Clock, 
-  AlertTriangle,
-  Briefcase,
-  Coffee,
-  Utensils,
   Car,
-  Stethoscope,
-  Plane,
-  X,
   Sparkles,
-  Smile,
   FileDown,
   Check,
   Eye,
@@ -26,16 +17,14 @@ import {
   CheckCircle2,
   Download
 } from 'lucide-react';
-import { Shift, Break, ServiceStatus, AppTab, MonthlyReportRecord } from '../types';
+import { Shift, ServiceStatus, AppTab, MonthlyReportRecord } from '../types';
 import { 
   getLocalDateString, 
   parseLocalDate, 
   getFrenchPublicHolidays, 
-  isSundayOrHoliday,
   calculateBusinessDays,
   calculateTotalDurationMinutes,
-  calculateTotalDuration,
-  toMinutes
+  calculateTotalDuration
 } from '../src/lib/dateUtils';
 import { PlanningSummary } from './PlanningSummary';
 import { WeeklyHoursChart, WeeklyChartMode } from './WeeklyHoursChart';
@@ -95,8 +84,6 @@ type ViewType = 'week' | 'month';
 export const PlanningTab: React.FC<PlanningTabProps> = ({
   darkMode = false,
   status,
-  setStatus,
-  onAutoStartService,
   onEndServiceSilently,
   appCurrentTime,
   shifts,
@@ -106,16 +93,9 @@ export const PlanningTab: React.FC<PlanningTabProps> = ({
   activeShiftId,
   setActiveShiftId,
   availableVehicles,
-  hourlyRate,
-  setActiveTab,
   workRegime,
   cpCalculationMode,
-  modulationWeeks,
-  modulationStartDate,
-  contractStartDate,
   leaveBalances,
-  initialCpBalance,
-  setInitialCpBalance,
   primaryRole,
   userName,
   companyName,
@@ -314,10 +294,10 @@ export const PlanningTab: React.FC<PlanningTabProps> = ({
         await onDeleteShift(id);
       } else {
         setShifts(prev => prev.filter(s => s.id !== id));
-      }
-      if (activeShiftId === id) {
-        setActiveShiftId(null);
-        onEndServiceSilently?.();
+        if (activeShiftId === id) {
+          setActiveShiftId(null);
+          onEndServiceSilently?.();
+        }
       }
     } catch (err) {
       console.error("Error calling onDeleteShift:", err);
@@ -503,11 +483,11 @@ export const PlanningTab: React.FC<PlanningTabProps> = ({
   };
 
   return (
-    <div className="flex flex-col gap-6 pb-28">
+    <div className="flex flex-col gap-5 sm:gap-6 pb-28 sm:pb-32 pt-2">
       {/* Top Action Header with Monthly PDF Viewer & Export */}
-      <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-1">
         <div className="min-w-0">
-          <h2 className={`text-lg font-black tracking-tight leading-tight ${darkMode ? 'text-white' : 'text-slate-900'}`}>
+          <h2 className={`text-lg sm:text-xl font-black tracking-tight leading-tight ${darkMode ? 'text-white' : 'text-slate-900'}`}>
             Planning
           </h2>
           <p className={`text-xs truncate ${darkMode ? 'text-slate-400' : 'text-slate-500'}`}>
@@ -515,12 +495,12 @@ export const PlanningTab: React.FC<PlanningTabProps> = ({
           </p>
         </div>
 
-        <div className="flex items-center gap-2 shrink-0">
+        <div className="flex flex-wrap items-center gap-2 shrink-0">
           <button
             type="button"
             onClick={() => openViewerForMonth(currentPivotDate)}
             title={`Visualiser le rapport PDF (${activeMonthLabel})`}
-            className={`min-h-[44px] px-3.5 py-2.5 rounded-2xl text-xs font-bold whitespace-nowrap shrink-0 flex items-center gap-2 border transition-all duration-200 active:scale-[0.98] ${
+            className={`min-h-[44px] flex-1 sm:flex-none justify-center px-3.5 py-2.5 rounded-2xl text-xs font-bold whitespace-nowrap shrink-0 flex items-center gap-2 border transition-all duration-200 active:scale-[0.98] ${
               darkMode
                 ? 'bg-indigo-600/20 border-indigo-500/30 text-indigo-300 hover:bg-indigo-600/30'
                 : 'bg-indigo-50 border-indigo-200 text-indigo-700 hover:bg-indigo-100 shadow-sm'
@@ -535,7 +515,7 @@ export const PlanningTab: React.FC<PlanningTabProps> = ({
             onClick={handleExportPdf}
             disabled={isExportingPdf}
             title={`Exporter le rapport mensuel (${activeMonthLabel}) en PDF`}
-            className={`min-h-[44px] px-4 py-2.5 rounded-2xl text-xs font-bold whitespace-nowrap shrink-0 flex items-center gap-2 border transition-all duration-200 active:scale-[0.98] disabled:opacity-60 ${
+            className={`min-h-[44px] flex-1 sm:flex-none justify-center px-4 py-2.5 rounded-2xl text-xs font-bold whitespace-nowrap shrink-0 flex items-center gap-2 border transition-all duration-200 active:scale-[0.98] disabled:opacity-60 ${
               pdfExported
                 ? 'bg-emerald-600 border-emerald-500 text-white shadow-sm'
                 : (darkMode
@@ -572,11 +552,11 @@ export const PlanningTab: React.FC<PlanningTabProps> = ({
             </div>
           </div>
 
-          <div className="flex items-center gap-2 shrink-0">
+          <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto justify-end shrink-0">
             <button
               type="button"
               onClick={() => openViewerForMonth(parseMonthKeyToDate(pendingAutoReport.monthKey), pendingAutoReport)}
-              className={`min-h-[38px] px-3 py-1.5 rounded-xl border text-xs font-bold flex items-center gap-1.5 transition-all ${
+              className={`min-h-[40px] px-3 py-1.5 rounded-xl border text-xs font-bold flex items-center gap-1.5 transition-all ${
                 darkMode
                   ? 'bg-white/10 border-white/15 text-white hover:bg-white/15'
                   : 'bg-white border-indigo-200 text-indigo-700 hover:bg-indigo-50'
@@ -588,7 +568,7 @@ export const PlanningTab: React.FC<PlanningTabProps> = ({
             <button
               type="button"
               onClick={() => openEmailForMonth(parseMonthKeyToDate(pendingAutoReport.monthKey))}
-              className="min-h-[38px] px-3.5 py-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold flex items-center gap-1.5 shadow-sm transition-all"
+              className="min-h-[40px] px-3.5 py-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold flex items-center gap-1.5 shadow-sm transition-all"
             >
               <Mail size={13} />
               <span>Envoyer par Gmail</span>
@@ -597,16 +577,21 @@ export const PlanningTab: React.FC<PlanningTabProps> = ({
         </div>
       )}
 
+      {/* Main Adaptive Grid: single flow on mobile, 2 columns on desktop */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 lg:gap-6 items-start">
+      <div className="contents lg:flex lg:flex-col lg:col-span-5 lg:gap-5 min-w-0">
       {/* Summary Stats */}
-      <PlanningSummary 
-        darkMode={darkMode} 
-        totalHours={stats.totalHours} 
-        totalCp={stats.totalCp} 
-      />
+      <div className="order-1 lg:order-none">
+        <PlanningSummary 
+          darkMode={darkMode} 
+          totalHours={stats.totalHours} 
+          totalCp={stats.totalCp} 
+        />
+      </div>
 
       {/* Weekly Worked Hours Bar Chart + Sort Toggle */}
-      <div className="flex flex-col gap-2.5">
-        <div className="flex items-center justify-between gap-3 px-1">
+      <div className="order-2 lg:order-none flex flex-col gap-2.5 min-w-0">
+        <div className="flex flex-wrap items-center justify-between gap-2 px-1">
           <span className={`text-xs font-bold tracking-tight ${darkMode ? 'text-slate-300' : 'text-slate-700'}`}>
             Répartition des heures
           </span>
@@ -659,12 +644,142 @@ export const PlanningTab: React.FC<PlanningTabProps> = ({
         />
       </div>
 
+      {/* Monthly PDF Reports Archive & Direct Viewer (Left column on desktop, bottom on mobile) */}
+      <div
+        className={`order-4 lg:order-none p-4 sm:p-5 rounded-[28px] sm:rounded-[32px] border space-y-4 ${
+          darkMode ? 'bg-slate-900/40 border-white/5' : 'bg-white border-slate-100 shadow-sm'
+        }`}
+      >
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="min-w-0">
+            <h3 className={`text-sm font-black tracking-tight ${darkMode ? 'text-white' : 'text-slate-900'}`}>
+              Rapports mensuels PDF archivés
+            </h3>
+            <p className={`text-[11px] ${darkMode ? 'text-slate-400' : 'text-slate-500'}`}>
+              Exportation automatique le 1er de chaque mois · Visualisation directe et envoi Gmail
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={() => openViewerForMonth(currentPivotDate)}
+            className={`min-h-[38px] px-3 py-1.5 rounded-xl border text-xs font-bold flex items-center gap-1.5 transition-all shrink-0 ${
+              darkMode
+                ? 'bg-white/5 border-white/10 text-slate-200 hover:bg-white/10'
+                : 'bg-slate-50 border-slate-200 text-slate-700 hover:bg-slate-100'
+            }`}
+          >
+            <Eye size={13} className="text-indigo-500" />
+            <span>Aperçu {activeMonthLabel}</span>
+          </button>
+        </div>
+
+        {sortedReports.length === 0 ? (
+          <div
+            className={`p-4 rounded-2xl border border-dashed text-center text-xs ${
+              darkMode ? 'border-white/10 text-slate-400' : 'border-slate-200 text-slate-500'
+            }`}
+          >
+            Aucun rapport archivé pour le moment. Le rapport du mois précédent est généré automatiquement dès le 1er de chaque mois, ou vous pouvez visualiser/exporter {activeMonthLabel} ci-dessus.
+          </div>
+        ) : (
+          <div className="flex flex-col gap-2.5">
+            {sortedReports.map((report) => {
+              const targetDate = parseMonthKeyToDate(report.monthKey);
+              const isSent = report.emailStatus === 'sent';
+              return (
+                <div
+                  key={report.monthKey}
+                  className={`p-3.5 rounded-2xl border flex flex-wrap items-center justify-between gap-3 ${
+                    darkMode ? 'bg-white/5 border-white/10' : 'bg-slate-50 border-slate-200/70'
+                  }`}
+                >
+                  <div className="flex items-center gap-3 min-w-0">
+                    <div className="w-10 h-10 rounded-xl bg-indigo-600/15 text-indigo-500 flex items-center justify-center shrink-0">
+                      <FileText size={17} />
+                    </div>
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <span className={`text-xs font-black ${darkMode ? 'text-white' : 'text-slate-900'}`}>
+                          {report.monthTitle}
+                        </span>
+                        {report.autoGenerated && (
+                          <span className="text-[10px] font-bold px-2 py-0.5 rounded-lg bg-indigo-500/15 text-indigo-500">
+                            Auto 1er du mois
+                          </span>
+                        )}
+                        {isSent ? (
+                          <span className="text-[10px] font-bold px-2 py-0.5 rounded-lg bg-emerald-500/15 text-emerald-500 flex items-center gap-1">
+                            <CheckCircle2 size={10} />
+                            Envoyé ({report.emailRecipient || 'Gmail'})
+                          </span>
+                        ) : (
+                          <span className="text-[10px] font-bold px-2 py-0.5 rounded-lg bg-amber-500/15 text-amber-500">
+                            À envoyer par mail
+                          </span>
+                        )}
+                      </div>
+                      <p className={`text-[11px] mt-0.5 ${darkMode ? 'text-slate-400' : 'text-slate-500'}`}>
+                        {formatMinutesLabel(report.summary.totalEffectiveMinutes)} · {report.summary.workShiftCount} garde(s) · {report.summary.totalBreakCount} pause(s)
+                      </p>
+                    </div>
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-1.5 w-full sm:w-auto justify-end shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => openViewerForMonth(targetDate, report)}
+                      className={`min-h-[38px] px-3 py-1.5 rounded-xl border text-xs font-bold flex items-center gap-1.5 transition-all ${
+                        darkMode
+                          ? 'bg-slate-900 border-white/10 text-white hover:bg-slate-800'
+                          : 'bg-white border-slate-200 text-slate-800 hover:bg-slate-100'
+                      }`}
+                    >
+                      <Eye size={13} className="text-indigo-500" />
+                      <span>Visualiser</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => openEmailForMonth(targetDate)}
+                      className="min-h-[38px] px-3 py-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold flex items-center gap-1.5 transition-all"
+                    >
+                      <Mail size={13} />
+                      <span>{isSent ? 'Renvoyer' : 'Gmail'}</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        const built = buildReportForMonthDate(targetDate);
+                        await saveMonthlyPdfToStorage(built.monthKey, built.base64);
+                        built.doc.save(built.fileName);
+                      }}
+                      title={`Télécharger ${report.fileName}`}
+                      className={`w-9 h-9 rounded-xl border flex items-center justify-center transition-all ${
+                        darkMode
+                          ? 'bg-slate-900 border-white/10 text-slate-300 hover:text-white'
+                          : 'bg-white border-slate-200 text-slate-600 hover:text-slate-900'
+                      }`}
+                    >
+                      <Download size={14} />
+                    </button>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </div>
+      </div>
+
+      {/* Right Column on Desktop: Control Bar + Week/Month Calendar */}
+      <div className="contents lg:flex lg:flex-col lg:col-span-7 lg:gap-4 min-w-0">
       {/* Control Bar */}
-      <div className="flex flex-wrap items-center justify-between gap-3 w-full">
+      <div className="order-3 lg:order-none flex flex-wrap items-center justify-between gap-2.5 sm:gap-3 w-full">
         <div className={`p-1 rounded-2xl flex gap-1 border ${darkMode ? 'bg-slate-900 border-white/5' : 'bg-slate-100 border-slate-200'} shrink-0`}>
           <button 
             onClick={() => setViewType('week')}
-            className={`px-4 py-2 rounded-xl text-xs font-black uppercase tracking-wider transition-all duration-300 ${
+            className={`min-h-[38px] px-3.5 sm:px-4 py-2 rounded-xl text-xs font-black uppercase tracking-wider transition-all duration-300 ${
               viewType === 'week' 
                 ? 'bg-indigo-600 text-white shadow-lg shadow-indigo-500/20' 
                 : 'text-slate-400 hover:text-slate-300'
@@ -674,7 +789,7 @@ export const PlanningTab: React.FC<PlanningTabProps> = ({
           </button>
           <button 
             onClick={() => setViewType('month')}
-            className={`px-4 py-2 rounded-xl text-xs font-black uppercase tracking-wider transition-all duration-300 ${
+            className={`min-h-[38px] px-3.5 sm:px-4 py-2 rounded-xl text-xs font-black uppercase tracking-wider transition-all duration-300 ${
               viewType === 'month' 
                 ? 'bg-indigo-600 text-white shadow-lg shadow-indigo-500/20' 
                 : 'text-slate-400 hover:text-slate-300'
@@ -742,7 +857,7 @@ export const PlanningTab: React.FC<PlanningTabProps> = ({
 
       {/* Week View Layout */}
       {viewType === 'week' && (
-        <div className="flex flex-col gap-3">
+        <div className="order-3 lg:order-none flex flex-col gap-3">
           {weekDates.map(dateStr => {
             const date = parseLocalDate(dateStr);
             const isToday = getLocalDateString(appCurrentTime) === dateStr;
@@ -755,16 +870,16 @@ export const PlanningTab: React.FC<PlanningTabProps> = ({
             return (
               <div 
                 key={dateStr}
-                className={`p-5 rounded-[32px] border transition-all duration-300 ${
+                className={`p-4 sm:p-5 rounded-[24px] sm:rounded-[32px] border transition-all duration-300 ${
                   isToday 
                     ? (darkMode ? 'bg-indigo-950/20 border-indigo-500/30 shadow-indigo-500/5 shadow-2xl' : 'bg-indigo-50/50 border-indigo-200 shadow-xl')
                     : (darkMode ? 'bg-slate-900/40 border-white/5' : 'bg-white border-slate-100 shadow-sm')
                 }`}
               >
                 {/* Header of the Day */}
-                <div className="flex items-center justify-between mb-4">
-                  <div className="flex items-center gap-2">
-                    <span className={`text-base font-black tracking-tight capitalize ${darkMode ? 'text-white' : 'text-slate-900'}`}>
+                <div className="flex flex-wrap items-center justify-between gap-2 mb-3.5 sm:mb-4">
+                  <div className="flex flex-wrap items-center gap-2 min-w-0">
+                    <span className={`text-sm sm:text-base font-black tracking-tight capitalize ${darkMode ? 'text-white' : 'text-slate-900'}`}>
                       {date.toLocaleDateString('fr-FR', { weekday: 'long' })}
                     </span>
                     <span className={`text-xs font-semibold px-2.5 py-0.5 rounded-full ${
@@ -884,14 +999,14 @@ export const PlanningTab: React.FC<PlanningTabProps> = ({
 
       {/* Month View Layout (Grid Calendar style) */}
       {viewType === 'month' && (
-        <div className={`p-5 rounded-[32px] border ${darkMode ? 'bg-slate-900/40 border-white/5' : 'bg-white border-slate-100 shadow-sm'}`}>
+        <div className={`order-3 lg:order-none p-3 sm:p-5 rounded-[24px] sm:rounded-[32px] border ${darkMode ? 'bg-slate-900/40 border-white/5' : 'bg-white border-slate-100 shadow-sm'}`}>
           <div className="grid grid-cols-7 gap-1 text-center mb-3">
             {['Lun', 'Mar', 'Mer', 'Jeu', 'Ven', 'Sam', 'Dim'].map(d => (
               <span key={d} className="text-[10px] font-black text-slate-400 uppercase tracking-widest py-1">{d}</span>
             ))}
           </div>
 
-          <div className="grid grid-cols-7 gap-1.5">
+          <div className="grid grid-cols-7 gap-1 sm:gap-1.5">
             {monthInfo.days.map(dateStr => {
               const date = parseLocalDate(dateStr);
               const isToday = getLocalDateString(appCurrentTime) === dateStr;
@@ -908,23 +1023,23 @@ export const PlanningTab: React.FC<PlanningTabProps> = ({
                     setSelectedDayLine(dateStr);
                     setShowAddModal(true);
                   }}
-                  className={`aspect-square p-1 rounded-2xl flex flex-col justify-between cursor-pointer border hover:-translate-y-0.5 active:translate-y-0 transition-all ${
+                  className={`aspect-square sm:aspect-auto sm:min-h-[68px] lg:min-h-[74px] p-1 sm:p-1.5 rounded-xl sm:rounded-2xl flex flex-col justify-between cursor-pointer border hover:-translate-y-0.5 active:translate-y-0 transition-all ${
                     isToday 
                       ? 'bg-indigo-600 text-white border-indigo-600 shadow-lg shadow-indigo-500/20'
                       : (isCurrentMonth 
                           ? (darkMode ? 'bg-white/5 border-white/5 text-white' : 'bg-slate-50 border-slate-100 text-slate-800')
-                          : (darkMode ? 'bg-white/0 border-transparent text-slate-600' : 'bg-transparent border-transparent text-slate-350'))
+                          : (darkMode ? 'bg-white/0 border-transparent text-slate-600' : 'bg-transparent border-transparent text-slate-400/70'))
                   }`}
                 >
-                  <span className="text-xs font-black p-0.5 self-start">{date.getDate()}</span>
+                  <span className="text-[11px] sm:text-xs font-black p-0.5 self-start">{date.getDate()}</span>
                   
                   {/* Indicators */}
                   <div className="flex gap-1 items-center justify-center pb-0.5">
                     {hasLeave && (
-                      <span className={`w-2 h-2 rounded-full ${isToday ? 'bg-white' : 'bg-amber-500'}`} />
+                      <span className={`w-1.5 h-1.5 sm:w-2 sm:h-2 rounded-full ${isToday ? 'bg-white' : 'bg-amber-500'}`} />
                     )}
                     {hasShifts && (
-                      <span className={`w-2 h-2 rounded-full ${isToday ? 'bg-white' : 'bg-indigo-500'}`} />
+                      <span className={`w-1.5 h-1.5 sm:w-2 sm:h-2 rounded-full ${isToday ? 'bg-white' : 'bg-indigo-500'}`} />
                     )}
                   </div>
                 </div>
@@ -932,7 +1047,7 @@ export const PlanningTab: React.FC<PlanningTabProps> = ({
             })}
           </div>
           
-          <div className="flex justify-center gap-4 mt-4 text-[10px] font-bold uppercase tracking-widest text-slate-400">
+          <div className="flex flex-wrap justify-center gap-4 mt-4 text-[10px] font-bold uppercase tracking-widest text-slate-400">
             <div className="flex items-center gap-1.5">
               <span className="w-2.5 h-2.5 rounded-full bg-indigo-500 inline-block" />
               <span>Garde / Service</span>
@@ -944,132 +1059,7 @@ export const PlanningTab: React.FC<PlanningTabProps> = ({
           </div>
         </div>
       )}
-
-      {/* Monthly PDF Reports Archive & Direct Viewer */}
-      <div
-        className={`p-5 rounded-[32px] border space-y-4 ${
-          darkMode ? 'bg-slate-900/40 border-white/5' : 'bg-white border-slate-100 shadow-sm'
-        }`}
-      >
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div>
-            <h3 className={`text-sm font-black tracking-tight ${darkMode ? 'text-white' : 'text-slate-900'}`}>
-              Rapports mensuels PDF archivés
-            </h3>
-            <p className={`text-[11px] ${darkMode ? 'text-slate-400' : 'text-slate-500'}`}>
-              Exportation automatique le 1er de chaque mois · Visualisation directe et envoi Gmail
-            </p>
-          </div>
-          <button
-            type="button"
-            onClick={() => openViewerForMonth(currentPivotDate)}
-            className={`px-3 py-1.5 rounded-xl border text-xs font-bold flex items-center gap-1.5 transition-all ${
-              darkMode
-                ? 'bg-white/5 border-white/10 text-slate-200 hover:bg-white/10'
-                : 'bg-slate-50 border-slate-200 text-slate-700 hover:bg-slate-100'
-            }`}
-          >
-            <Eye size={13} className="text-indigo-500" />
-            <span>Aperçu {activeMonthLabel}</span>
-          </button>
-        </div>
-
-        {sortedReports.length === 0 ? (
-          <div
-            className={`p-4 rounded-2xl border border-dashed text-center text-xs ${
-              darkMode ? 'border-white/10 text-slate-400' : 'border-slate-200 text-slate-500'
-            }`}
-          >
-            Aucun rapport archivé pour le moment. Le rapport du mois précédent est généré automatiquement dès le 1er de chaque mois, ou vous pouvez visualiser/exporter {activeMonthLabel} ci-dessus.
-          </div>
-        ) : (
-          <div className="flex flex-col gap-2.5">
-            {sortedReports.map((report) => {
-              const targetDate = parseMonthKeyToDate(report.monthKey);
-              const isSent = report.emailStatus === 'sent';
-              return (
-                <div
-                  key={report.monthKey}
-                  className={`p-3.5 rounded-2xl border flex flex-wrap items-center justify-between gap-3 ${
-                    darkMode ? 'bg-white/5 border-white/10' : 'bg-slate-50 border-slate-200/70'
-                  }`}
-                >
-                  <div className="flex items-center gap-3 min-w-0">
-                    <div className="w-10 h-10 rounded-xl bg-indigo-600/15 text-indigo-500 flex items-center justify-center shrink-0">
-                      <FileText size={17} />
-                    </div>
-                    <div className="min-w-0">
-                      <div className="flex items-center gap-2 flex-wrap">
-                        <span className={`text-xs font-black ${darkMode ? 'text-white' : 'text-slate-900'}`}>
-                          {report.monthTitle}
-                        </span>
-                        {report.autoGenerated && (
-                          <span className="text-[10px] font-bold px-2 py-0.5 rounded-lg bg-indigo-500/15 text-indigo-500">
-                            Auto 1er du mois
-                          </span>
-                        )}
-                        {isSent ? (
-                          <span className="text-[10px] font-bold px-2 py-0.5 rounded-lg bg-emerald-500/15 text-emerald-500 flex items-center gap-1">
-                            <CheckCircle2 size={10} />
-                            Envoyé ({report.emailRecipient || 'Gmail'})
-                          </span>
-                        ) : (
-                          <span className="text-[10px] font-bold px-2 py-0.5 rounded-lg bg-amber-500/15 text-amber-500">
-                            À envoyer par mail
-                          </span>
-                        )}
-                      </div>
-                      <p className={`text-[11px] mt-0.5 ${darkMode ? 'text-slate-400' : 'text-slate-500'}`}>
-                        {formatMinutesLabel(report.summary.totalEffectiveMinutes)} · {report.summary.workShiftCount} garde(s) · {report.summary.totalBreakCount} pause(s)
-                      </p>
-                    </div>
-                  </div>
-
-                  <div className="flex items-center gap-1.5 shrink-0">
-                    <button
-                      type="button"
-                      onClick={() => openViewerForMonth(targetDate, report)}
-                      className={`min-h-[36px] px-3 py-1.5 rounded-xl border text-xs font-bold flex items-center gap-1.5 transition-all ${
-                        darkMode
-                          ? 'bg-slate-900 border-white/10 text-white hover:bg-slate-800'
-                          : 'bg-white border-slate-200 text-slate-800 hover:bg-slate-100'
-                      }`}
-                    >
-                      <Eye size={13} className="text-indigo-500" />
-                      <span>Visualiser</span>
-                    </button>
-
-                    <button
-                      type="button"
-                      onClick={() => openEmailForMonth(targetDate)}
-                      className="min-h-[36px] px-3 py-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold flex items-center gap-1.5 transition-all"
-                    >
-                      <Mail size={13} />
-                      <span>{isSent ? 'Renvoyer' : 'Gmail'}</span>
-                    </button>
-
-                    <button
-                      type="button"
-                      onClick={async () => {
-                        const built = buildReportForMonthDate(targetDate);
-                        await saveMonthlyPdfToStorage(built.monthKey, built.base64);
-                        built.doc.save(built.fileName);
-                      }}
-                      title={`Télécharger ${report.fileName}`}
-                      className={`w-9 h-9 rounded-xl border flex items-center justify-center transition-all ${
-                        darkMode
-                          ? 'bg-slate-900 border-white/10 text-slate-300 hover:text-white'
-                          : 'bg-white border-slate-200 text-slate-600 hover:text-slate-900'
-                      }`}
-                    >
-                      <Download size={14} />
-                    </button>
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-        )}
+      </div>
       </div>
 
       {/* Modals */}
@@ -1120,7 +1110,7 @@ export const PlanningTab: React.FC<PlanningTabProps> = ({
               animate={{ scale: 1, opacity: 1 }}
               exit={{ scale: 0.95, opacity: 0 }}
               className={`relative w-full max-w-sm p-6 rounded-[32px] border shadow-2xl ${
-                darkMode ? 'bg-slate-900 border-white/10 text-white' : 'bg-white border-slate-250 text-slate-900'
+                darkMode ? 'bg-slate-900 border-white/10 text-white' : 'bg-white border-slate-200 text-slate-900'
               }`}
             >
               <div className="flex flex-col items-center text-center gap-4">

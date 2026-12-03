@@ -1,5 +1,5 @@
 
-import { Shift, Break } from '../../types';
+import { Shift } from '../../types';
 
 export const getLocalDateString = (date: Date) => {
   const y = date.getFullYear();
@@ -140,6 +140,12 @@ export const calculateTotalDuration = (shift: Shift) => {
     return `${h}H ${m}M`;
 };
 
+export const formatTimeHHMM = (date: Date): string => {
+  const h = String(date.getHours()).padStart(2, '0');
+  const m = String(date.getMinutes()).padStart(2, '0');
+  return `${h}:${m}`;
+};
+
 export const calculateEndTimeFromDuration = (startTime: string, durationMin: number) => {
   if (!startTime || !startTime.includes(':')) return '--:--';
   const [hRaw, mRaw] = startTime.split(':').map(Number);
@@ -148,7 +154,7 @@ export const calculateEndTimeFromDuration = (startTime: string, durationMin: num
   const safeDuration = isNaN(durationMin) ? 0 : durationMin;
   const date = new Date();
   date.setHours(h, m + safeDuration, 0, 0);
-  return date.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
+  return formatTimeHHMM(date);
 };
 
 export const toMinutes = (timeStr: string) => {

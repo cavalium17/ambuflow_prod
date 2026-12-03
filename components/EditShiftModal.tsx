@@ -16,6 +16,7 @@ import {
 } from 'lucide-react';
 import { Shift, Break } from '../types';
 import { calculateEndTimeFromDuration, toMinutes, parseLocalDate } from '../src/lib/dateUtils';
+import { QuickTimePicker } from './QuickTimePicker';
 
 interface EditShiftModalProps {
   darkMode: boolean;
@@ -35,8 +36,7 @@ export const EditShiftModal: React.FC<EditShiftModalProps> = ({
   shift,
   onUpdate,
   availableVehicles,
-  primaryRole,
-  todayStr
+  primaryRole
 }) => {
   const [editingShift, setEditingShift] = useState<Shift | null>(shift);
   const [editingBreakId, setEditingBreakId] = useState<string | null>(null);
@@ -51,11 +51,17 @@ export const EditShiftModal: React.FC<EditShiftModalProps> = ({
   // Sync state if shift prop changes (e.g. when opening)
   React.useEffect(() => {
     setEditingShift(shift);
-  }, [shift]);
+    setEditingBreakId(null);
+    setTempBreak({
+      isActive: false,
+      type: 'repas',
+      start: '12:00',
+      duration: 30,
+      location: 'Entreprise'
+    });
+  }, [shift, isOpen]);
 
   if (!isOpen || !editingShift) return null;
-
-  const isShiftPast = editingShift.day < todayStr;
 
   const isShiftValid = (() => {
     if (!editingShift.start || editingShift.start === '--:--') return false;
@@ -65,6 +71,7 @@ export const EditShiftModal: React.FC<EditShiftModalProps> = ({
     if (eMin < sMin) eMin += 1440;
     const breaks = editingShift.breaks || [];
     for (const b of breaks) {
+      if (!b.start || b.start === '--:--' || !b.end || b.end === '--:--') continue;
       let bSMin = toMinutes(b.start);
       let bEMin = toMinutes(b.end);
       if (bSMin < sMin) bSMin += 1440;
@@ -110,25 +117,19 @@ export const EditShiftModal: React.FC<EditShiftModalProps> = ({
     });
   };
 
-  const inputClass = `w-full p-4 rounded-2xl border font-black outline-none transition-all placeholder:text-slate-400 ${
-    darkMode 
-      ? 'bg-[#0F1221] border-white/5 text-white focus:border-indigo-500' 
-      : 'bg-slate-50 border-slate-200 text-slate-900 focus:border-indigo-500 focus:bg-white'
-  }`;
-
   return (
-    <div className="fixed inset-0 z-[200] flex items-center justify-center p-6 animate-fadeIn">
+    <div className="fixed inset-0 z-[200] flex items-center justify-center p-4 sm:p-6 animate-fadeIn">
       <div className="absolute inset-0 bg-slate-950/90 backdrop-blur-xl" onClick={onClose} />
       <div 
         onClick={(e) => e.stopPropagation()}
-        className={`relative w-full max-w-sm rounded-[32px] p-8 shadow-2xl animate-popIn border ${darkMode ? 'bg-[#15192D] border-white/10 text-white' : 'bg-white text-slate-900'} max-h-[85vh] flex flex-col`}
+        className={`relative w-full max-w-md rounded-[32px] p-5 sm:p-8 shadow-2xl animate-popIn border ${darkMode ? 'bg-[#15192D] border-white/10 text-white' : 'bg-white text-slate-900'} max-h-[90dvh] flex flex-col`}
       >
-        <div className="flex justify-between items-start mb-8 flex-shrink-0">
+        <div className="flex justify-between items-start mb-6 sm:mb-8 flex-shrink-0">
           <div>
-            <h3 className="text-2xl font-black tracking-tight capitalize">Édition</h3>
+            <h3 className="text-xl sm:text-2xl font-black tracking-tight capitalize">Édition</h3>
             <p className="text-[10px] font-black text-indigo-500 uppercase tracking-widest mt-1">{parseLocalDate(editingShift.day).toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' })}</p>
           </div>
-          <button onClick={onClose} className={`p-3 rounded-2xl ${darkMode ? 'bg-slate-500/10' : 'bg-slate-100'}`}><X size={20} /></button>
+          <button onClick={onClose} className={`p-3 rounded-2xl shrink-0 ${darkMode ? 'bg-slate-500/10' : 'bg-slate-100'}`}><X size={20} /></button>
         </div>
         
         <div className="overflow-y-auto flex-1 pb-6 no-scrollbar space-y-6">
@@ -175,11 +176,25 @@ export const EditShiftModal: React.FC<EditShiftModalProps> = ({
                <div className="grid grid-cols-2 gap-4">
                   <div className="space-y-2">
                     <label className="text-indigo-500 font-black uppercase text-[9px] tracking-widest px-1">Début</label>
-                    <input type="time" className={inputClass} value={editingShift.start} onChange={e => setEditingShift({...editingShift, start: e.target.value})} />
+                    <QuickTimePicker
+                      darkMode={darkMode}
+                      label="Heure de début"
+                      presetKind="start"
+                      value={editingShift.start}
+                      onChange={(val) => setEditingShift({ ...editingShift, start: val })}
+                    />
                   </div>
                   <div className="space-y-2">
                     <label className="text-indigo-500 font-black uppercase text-[9px] tracking-widest px-1">Fin</label>
-                    <input type="time" className={inputClass} value={editingShift.end === '--:--' ? '' : editingShift.end} onChange={e => setEditingShift({...editingShift, end: e.target.value})} />
+                    <QuickTimePicker
+                      darkMode={darkMode}
+                      label="Heure de fin"
+                      presetKind="end"
+                      allowEmpty
+                      emptyLabel="En cours"
+                      value={editingShift.end === '--:--' ? '' : editingShift.end}
+                      onChange={(val) => setEditingShift({ ...editingShift, end: val })}
+                    />
                   </div>
                </div>
 
@@ -189,7 +204,7 @@ export const EditShiftModal: React.FC<EditShiftModalProps> = ({
                    <div className="grid grid-cols-3 gap-2">
                      {availableVehicles.map((v) => {
                        const isSelected = editingShift.vehicle === v;
-                       const Icon = v.includes('ASSU') ? Stethoscope : (v.includes('VSL') ? Briefcase : (v.includes('TAXI') ? Car : Car));
+                       const Icon = v.includes('ASSU') ? Stethoscope : (v.includes('VSL') ? Briefcase : Car);
                        const vBg = v.includes('ASSU') ? 'bg-[#FF4B5C]' : (v.includes('VSL') ? 'bg-indigo-500' : (v.includes('TAXI') ? 'bg-amber-500' : 'bg-emerald-500'));
                        
                        return (
@@ -271,11 +286,13 @@ export const EditShiftModal: React.FC<EditShiftModalProps> = ({
                         <div className="space-y-4">
                           <div className="flex items-center justify-between">
                             <label className="text-[9px] font-bold text-slate-400 uppercase tracking-widest">Début</label>
-                            <input 
-                              type="time" 
-                              className={`bg-transparent font-black text-indigo-500 outline-none text-right cursor-pointer`} 
-                              value={tempBreak.start} 
-                              onChange={e => setTempBreak({ ...tempBreak, start: e.target.value })} 
+                            <QuickTimePicker
+                              darkMode={darkMode}
+                              label={tempBreak.type === 'cafe' ? 'Début pause café' : 'Début coupure repas'}
+                              presetKind="break"
+                              variant="inline"
+                              value={tempBreak.start}
+                              onChange={(val) => setTempBreak({ ...tempBreak, start: val })}
                             />
                           </div>
 

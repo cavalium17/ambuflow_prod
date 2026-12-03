@@ -2,37 +2,20 @@
 import React, { useState, useEffect, useMemo, useCallback, Component, useRef } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { 
-  Bell, 
   Coffee, 
   LogOut, 
   MapPin, 
-  ChevronRight, 
-  User, 
-  Settings, 
-  ArrowLeft, 
-  FileBadge, 
-  Euro, 
   Play, 
-  History, 
-  Smartphone, 
-  BellRing, 
   Building2, 
   Car, 
   Percent,
-  Briefcase, 
-  Stethoscope, 
-  Users, 
   Timer as TimerIcon,
-  ShieldCheck,
   ShieldAlert,
   CheckCircle,
-  Save,
-  Activity,
   Clock,
   Zap,
   Trash,
   Lock,
-  TrendingUp,
   AlertTriangle,
   Calendar,
   Utensils,
@@ -43,46 +26,33 @@ import {
   Minus,
   Sparkles,
   Layers,
-  ChevronLeft,
-  PieChart,
-  Timer,
   CalendarRange,
   RefreshCw,
-  ChevronDown,
   Star,
   Loader2,
-  Ambulance,
-  Check,
-  HeartHandshake,
   Sun,
   Moon
 } from 'lucide-react';
-import { ServiceStatus, ActivityLog, AppTab, Shift, Break, UserStats, UserRole, UserProfile, PushNotification as PushType, MonthlyReportRecord } from './types';
-import { getLocalDateString, getFrenchPublicHolidays, isSundayOrHoliday, calculateTotalDurationMinutes, parseLocalDate } from './src/lib/dateUtils';
+import { ServiceStatus, ActivityLog, AppTab, Shift, Break, UserStats, UserRole, MonthlyReportRecord } from './types';
+import { getLocalDateString, isSundayOrHoliday, parseLocalDate, formatTimeHHMM } from './src/lib/dateUtils';
 import Logo from './components/Logo';
 import PaieTab from './components/PaieTab';
 import { PlanningTab } from './components/PlanningTab';
 import ProfileTab from './components/ProfileTab';
 import Navigation from './components/Navigation';
 import SplashScreen from './components/SplashScreen';
-import NotificationHistory from './components/NotificationHistory';
-import PushNotification from './components/PushNotification';
 import DailyRecap from './components/DailyRecap';
 import { OfflineIndicator } from './components/OfflineIndicator';
 import Login from './components/Login';
 import { GmailSendConfirmModal } from './components/GmailSendConfirmModal';
+import { QuickTimePicker } from './components/QuickTimePicker';
 import { auth, db } from './src/firebaseConfig';
-import { onAuthStateChanged, User as FirebaseUser, signOut, deleteUser, reauthenticateWithPopup, GoogleAuthProvider, EmailAuthProvider } from 'firebase/auth';
+import { onAuthStateChanged, User as FirebaseUser, signOut, deleteUser, reauthenticateWithPopup, GoogleAuthProvider } from 'firebase/auth';
 import { doc, getDoc, setDoc, onSnapshot, collection, query, where, getDocs, deleteDoc, writeBatch, disableNetwork, enableNetwork } from 'firebase/firestore';
 import { 
-  requestNotificationPermissions, 
-  setupNotificationChannels, 
   playBreakEndAlarm, 
-  triggerBreakVibration, 
-  scheduleServiceWorkerBreakNotification, 
-  cancelServiceWorkerBreakNotification 
+  triggerBreakVibration 
 } from './services/notificationManager';
-import { requestForToken, onMessageListener } from './src/firebaseConfig';
 import { handleFirestoreError, OperationType } from './src/services/firestoreErrorHandler';
 import { getFiveNearbyRestaurants, RestaurantSuggestion } from './services/restaurantService';
 import { buildMonthlyPlanningPDF, BuiltMonthlyPdfReport } from './src/lib/pdfExport';
@@ -241,7 +211,6 @@ class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundaryState> {
   }
 
   render() {
-    const { children } = this.props;
     if (this.state.hasError) {
       let errorMessage = "Une erreur est survenue.";
       try {
@@ -276,16 +245,15 @@ class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundaryState> {
   }
 }
 
-// Helper pour calculer les jours fériés français
-const BREAK_MIN_DURATION = 20 * 60; // 20 minutes en secondes
-const MEAL_MIN_DURATION = 30 * 60; // 30 minutes en secondes
-const MAX_BREAK_DURATION = 90 * 60; // 1h30 en secondes
-
 const sanitizeData = (data: any): any => {
   if (Array.isArray(data)) {
     return data.map(sanitizeData);
   }
   if (data !== null && typeof data === 'object' && !(data instanceof Date)) {
+    const proto = Object.getPrototypeOf(data);
+    if (proto !== Object.prototype && proto !== null) {
+      return data;
+    }
     const cleaned: any = {};
     Object.keys(data).forEach(key => {
       const val = data[key];
@@ -316,22 +284,6 @@ const App: React.FC = () => {
   // const [isAuthReady, setIsAuthReady] = useState(isDevBypass);
   
   const [currentTime, setCurrentTime] = useState(new Date());
-  const [notifications, setNotifications] = useState<PushType[]>(() => {
-    const saved = localStorage.getItem('ambuflow_notifications');
-    if (saved) {
-      try {
-        const parsed = JSON.parse(saved);
-        return parsed.map((n: any) => ({ 
-          ...n, 
-          timestamp: new Date(n.timestamp),
-          read: n.read ?? false
-        }));
-      } catch (e) {
-        return [];
-      }
-    }
-    return [];
-  });
   
   const [configLoading, setConfigLoading] = useState(true);
   const [activeTab, setActiveTab] = useState<AppTab>('home');
@@ -343,7 +295,6 @@ const App: React.FC = () => {
   const [gainsCarouselIndex, setGainsCarouselIndex] = useState(0);
   const [showDailyRecap, setShowDailyRecap] = useState(false);
   const [lastFinishedShift, setLastFinishedShift] = useState<Shift | null>(null);
-  const [showNotificationPanel, setShowNotificationPanel] = useState(false);
   
   // Use a ref to track the last reset day to avoid unnecessary processing
   const lastResetDayRef = useRef(getLocalDateString(new Date()));
@@ -353,9 +304,9 @@ const App: React.FC = () => {
     if (todayStr !== lastResetDayRef.current) {
       lastResetDayRef.current = todayStr;
     }
-  }, [currentTime, getLocalDateString]);
+  }, [currentTime]);
 
-  const [userStats, setUserStats] = useState<UserStats>(() => {
+  const [userStats] = useState<UserStats>(() => {
     const saved = localStorage.getItem('ambuflow_user_stats');
     const stats = saved ? JSON.parse(saved) : {};
     return {
@@ -365,7 +316,6 @@ const App: React.FC = () => {
     };
   });
 
-  const [pushEnabled, setPushEnabled] = useState(true);
   const [shifts, setShifts] = useState<Shift[]>(() => {
     if (!localStorage.getItem('ambuflow_shifts_cleared_v2')) {
       localStorage.setItem('ambuflow_shifts', '[]');
@@ -464,7 +414,7 @@ const App: React.FC = () => {
     if (saved) {
       try {
         const cfg = JSON.parse(saved);
-        if (cfg.initialCpBalance !== undefined && cfg.initialCpBalance !== null && !isNaN(parseFloat(cfg.initialCpBalance)) && parseFloat(cfg.initialCpBalance) > 0) {
+        if (cfg.initialCpBalance !== undefined && cfg.initialCpBalance !== null && !isNaN(parseFloat(cfg.initialCpBalance)) && parseFloat(cfg.initialCpBalance) >= 0) {
           return parseFloat(cfg.initialCpBalance);
         }
       } catch {}
@@ -529,20 +479,20 @@ const App: React.FC = () => {
     const saved = localStorage.getItem('ambuflow_status');
     return (saved as ServiceStatus) || ServiceStatus.OFF;
   });
-  const [dailyMinutes, setDailyMinutes] = useState(0);
-  const [breakMinutes, setBreakMinutes] = useState(0);
-  const [isOnBreak, setIsOnBreak] = useState(false);
+  const [, setDailyMinutes] = useState(0);
+  const [, setBreakMinutes] = useState(0);
+  const [, setIsOnBreak] = useState(false);
   const serviceStatus = status;
   const setServiceStatus = (s: ServiceStatus | 'OFF') => {
     setStatus(s === 'OFF' ? ServiceStatus.OFF : s as ServiceStatus);
   };
   const [currentShift, setCurrentShift] = useState<Shift | null>(null);
-  const [breaks, setBreaks] = useState<any[]>([]);
+  const [, setBreaks] = useState<any[]>([]);
   const [logs, setLogs] = useState<ActivityLog[]>(() => {
     const saved = localStorage.getItem('ambuflow_logs');
     return saved ? JSON.parse(saved) : [];
   });
-  const [sessionStartTime, setSessionStartTime] = useState<Date | null>(null);
+  const [, setSessionStartTime] = useState<Date | null>(null);
   const [scheduledShiftId, setScheduledShiftId] = useState<string | null>(() => {
     return localStorage.getItem('ambuflow_scheduled_shift_id') || null;
   });
@@ -556,9 +506,9 @@ const App: React.FC = () => {
   // Nouveaux états demandés pour la pop-up de repas
   const [modeTransport, setModeTransport] = useState<'A_PIED' | 'EN_VOITURE'>('A_PIED');
   const [maxDuration, setMaxDuration] = useState<number>(5);
-  const [restaurants, setRestaurants] = useState<RestaurantSuggestion[]>([]);
+  const [, setRestaurants] = useState<RestaurantSuggestion[]>([]);
   const [suggestedRestaurants, setSuggestedRestaurants] = useState<RestaurantSuggestion[]>([]);
-  const [loading, setLoading] = useState<boolean>(false);
+  const [, setLoading] = useState<boolean>(false);
   const [searchLoading, setSearchLoading] = useState<boolean>(false);
   const [error, setError] = useState<string | null>(null);
   const [breakStartDateTime, setBreakStartDateTime] = useState<Date | null>(() => {
@@ -573,7 +523,7 @@ const App: React.FC = () => {
     const saved = localStorage.getItem('ambuflow_next_autostart');
     return saved ? new Date(saved) : null;
   });
-  const [dismissedShiftIds, setDismissedShiftIds] = useState<string[]>(() => {
+  const [dismissedShiftIds] = useState<string[]>(() => {
     try {
       const saved = localStorage.getItem('ambuflow_dismissed_shift_ids');
       return saved ? JSON.parse(saved) : [];
@@ -601,25 +551,13 @@ const App: React.FC = () => {
     }
   }, []);
   const [showCancelDayModal, setShowCancelDayModal] = useState(false);
-  const [selectedVehicleType, setSelectedVehicleType] = useState('ASSU');
+  const [selectedVehicleType] = useState('ASSU');
   const [isQuotaExceeded, setIsQuotaExceeded] = useState(() => {
     if (typeof window !== 'undefined') {
       return !!(window as any).firestoreQuotaExceeded || localStorage.getItem('firestore_quota_exceeded') === 'true';
     }
     return false;
   });
-
-  const addNotification = useCallback((title: string, message: string, type: 'info' | 'success' | 'warning' | 'error') => {
-    const newNotif: PushType = {
-      id: Math.random().toString(36).substr(2, 9),
-      title,
-      message,
-      type,
-      timestamp: new Date(),
-      read: false
-    };
-    setNotifications(prev => [newNotif, ...prev].slice(0, 50));
-  }, []);
 
   const handleAdjustCPDays = useCallback((increment: boolean) => {
     if (increment) {
@@ -633,7 +571,6 @@ const App: React.FC = () => {
         localStorage.setItem('ambuflow_solde_total_cp', String(next));
         return next;
       });
-      addNotification("CONGÉ PAYÉ SELECTIONNÉ", "1 jour déduit de votre solde CP et +7h00 ajoutés au cumul de modulation.", "info");
     } else {
       setJoursCPPrisCycle(prev => {
         if (prev <= 0) return prev;
@@ -646,22 +583,12 @@ const App: React.FC = () => {
         localStorage.setItem('ambuflow_solde_total_cp', String(next));
         return next;
       });
-      addNotification("CONGÉ PAYÉ RETIRÉ", "1 jour rajouté à votre solde CP et -7h00 retirés de la modulation.", "info");
     }
-  }, [addNotification]);
+  }, []);
 
   useEffect(() => {
     const handleQuotaExceeded = () => {
       setIsQuotaExceeded(true);
-      const lastNotified = sessionStorage.getItem('quota_notification_sent');
-      if (!lastNotified) {
-        addNotification(
-          "CONSTATS CLOUD / HORS-LIGNE",
-          "Le quota d'hébergement est épuisé. L'application bascule automatiquement en mode local/hors-ligne. Vos données sont préservées !",
-          "warning"
-        );
-        sessionStorage.setItem('quota_notification_sent', 'true');
-      }
     };
 
     window.addEventListener('firestore-quota-exceeded', handleQuotaExceeded);
@@ -673,7 +600,7 @@ const App: React.FC = () => {
     return () => {
       window.removeEventListener('firestore-quota-exceeded', handleQuotaExceeded);
     };
-  }, [addNotification]);
+  }, []);
 
   const applyConfig = useCallback((config: any) => {
     if (config.userName !== undefined) setUserName(prev => prev !== config.userName ? config.userName : prev);
@@ -712,7 +639,7 @@ const App: React.FC = () => {
     });
     if (config.initialCpBalance !== undefined) setInitialCpBalance(prev => {
       const parsed = parseFloat(config.initialCpBalance);
-      const newVal = !isNaN(parsed) && parsed > 0 ? parsed : 23.17;
+      const newVal = !isNaN(parsed) && parsed >= 0 ? parsed : 23.17;
       return prev !== newVal ? newVal : prev;
     });
     if (config.lastCpAccrualDate !== undefined) setLastCpAccrualDate(prev => prev !== config.lastCpAccrualDate ? config.lastCpAccrualDate : prev);
@@ -745,7 +672,6 @@ const App: React.FC = () => {
     }
     if (config.customHours !== undefined) setCustomHours(prev => prev !== config.customHours ? config.customHours : prev);
     if (config.weekendDays !== undefined) setWeekendDays(prev => JSON.stringify(prev) !== JSON.stringify(config.weekendDays) ? config.weekendDays : prev);
-    if (config.pushEnabled !== undefined) setPushEnabled(prev => prev !== config.pushEnabled ? config.pushEnabled : prev);
     if (config.followSystemTheme !== undefined) setFollowSystemTheme(prev => prev !== config.followSystemTheme ? config.followSystemTheme : prev);
     if (config.themeChoice !== undefined) setThemeChoice(prev => prev !== config.themeChoice ? config.themeChoice : prev);
     if (config.onboarded !== undefined) {
@@ -796,34 +722,7 @@ const App: React.FC = () => {
       setShifts(prev => JSON.stringify(prev) !== JSON.stringify(targetShifts) ? targetShifts : prev);
     }
     if (config.logs !== undefined) setLogs(prev => JSON.stringify(prev) !== JSON.stringify(config.logs) ? config.logs : prev);
-    if (config.notifications !== undefined) setNotifications(prev => {
-      const remoteNotifs = (config.notifications as any[])
-        .map((n: any) => ({
-          ...n,
-          read: n.read ?? false,
-          timestamp: n.timestamp && typeof n.timestamp.toDate === 'function' 
-            ? n.timestamp.toDate() 
-            : (n.timestamp ? new Date(n.timestamp) : new Date())
-        }));
-        
-      // Merge logic: ensure we don't lose local-only notifications but remote is source of truth for IDs
-      const merged = [...remoteNotifs];
-      prev.forEach(p => {
-        if (!merged.some(m => m.id === p.id)) {
-          merged.push(p);
-        }
-      });
-
-      const final = merged
-        .sort((a, b) => b.timestamp.getTime() - a.timestamp.getTime())
-        .slice(0, 50);
-
-      const prevStr = JSON.stringify(prev);
-      const finalStr = JSON.stringify(final);
-        
-      return prevStr !== finalStr ? final : prev;
-    });
-  }, [setNotifications]);
+  }, []);
 
   // Listen for initial mount to apply local config (important for guests and fast-loading)
   useEffect(() => {
@@ -843,7 +742,7 @@ const App: React.FC = () => {
         auxiliary: 'Auxiliaire Ambulancier',
         taxi: 'Conducteur Taxi'
       };
-      setJobTitle(titles[primaryRole] || jobTitle);
+      setJobTitle(prev => titles[primaryRole] || prev);
     }
   }, [primaryRole]);
 
@@ -1046,7 +945,6 @@ const App: React.FC = () => {
       monthlyReports,
       customHours,
       weekendDays,
-      pushEnabled,
       followSystemTheme,
       themeChoice,
       onboarded,
@@ -1068,10 +966,6 @@ const App: React.FC = () => {
       logs,
       breakStartDateTime: breakStartDateTime?.toISOString() || null,
       breakEndTimeActual: breakEndTimeActual?.toISOString() || null,
-      notifications: notifications.map(n => ({
-        ...n,
-        timestamp: n.timestamp instanceof Date ? n.timestamp.toISOString() : n.timestamp
-      })),
       updatedAt: new Date().toISOString()
     };
     
@@ -1082,9 +976,7 @@ const App: React.FC = () => {
 
     lastSavedConfigRef.current = configStr;
     
-    // Notifications are saved separately to avoid startup overwrite issues
-    const { notifications: _, ...configToSave } = config;
-    localStorage.setItem('ambuflow_config', JSON.stringify(configToSave));
+    localStorage.setItem('ambuflow_config', JSON.stringify(config));
     try {
       localStorage.setItem('ambuflow_monthly_reports', JSON.stringify(monthlyReports));
       localStorage.setItem('ambuflow_last_monthly_pdf_report_month', lastMonthlyPdfReportMonth);
@@ -1115,7 +1007,7 @@ const App: React.FC = () => {
     } finally {
       isSavingRef.current = false;
     }
-  }, [user, userName, profileImage, jobTitle, hourlyRate, companyName, companyCity, firstName, lastName, qualifications, entryDate, workRegime, monthlyHours, leaveCalculation, autoGeo, hasDea, hasAux, hasTaxiCard, primaryGraduationDate, deaDate, auxDate, taxiDate, taxiCardExpiryDate, taxiFpcDate, afgsuDate, medicalExpiryDate, contractStartDate, contractType, hoursBase, cpCalculationMode, modulationStartDate, modulationWeeks, initialCpBalance, lastCpAccrualDate, lastSeniorityAccrualYear, lastMonthlyPdfReportMonth, monthlyReports, customHours, weekendDays, pushEnabled, followSystemTheme, themeChoice, onboarded, heureEmbauchePrevue, soldeTotalCP, joursCPPrisCycle, roles, primaryRole, weeklyContractHours, overtimeMode, payRateMode, seniorityBonusDisplayMode, supplementaryTaskType, status, activeShiftId, scheduledShiftId, nextAutoStart, shifts, logs, breakStartDateTime, breakEndTimeActual, notifications]);
+  }, [user, userName, profileImage, jobTitle, hourlyRate, companyName, companyCity, firstName, lastName, qualifications, entryDate, workRegime, monthlyHours, leaveCalculation, autoGeo, hasDea, hasAux, hasTaxiCard, primaryGraduationDate, deaDate, auxDate, taxiDate, taxiCardExpiryDate, taxiFpcDate, afgsuDate, medicalExpiryDate, contractStartDate, contractType, hoursBase, cpCalculationMode, modulationStartDate, modulationWeeks, initialCpBalance, lastCpAccrualDate, lastSeniorityAccrualYear, lastMonthlyPdfReportMonth, monthlyReports, customHours, weekendDays, followSystemTheme, themeChoice, onboarded, heureEmbauchePrevue, soldeTotalCP, joursCPPrisCycle, roles, primaryRole, weeklyContractHours, overtimeMode, payRateMode, seniorityBonusDisplayMode, supplementaryTaskType, status, activeShiftId, scheduledShiftId, nextAutoStart, shifts, logs, breakStartDateTime, breakEndTimeActual]);
 
   useEffect(() => {
     if (user || isGuest) {
@@ -1124,7 +1016,7 @@ const App: React.FC = () => {
       }, 500); // Reduced debounce to 500ms for more reliable sync
       return () => clearTimeout(timeout);
     }
-  }, [user, isGuest, saveConfig, status, activeShiftId, scheduledShiftId, nextAutoStart, shifts, logs, breakStartDateTime, breakEndTimeActual, notifications, contractStartDate, hourlyRate, payRateMode, seniorityBonusDisplayMode, supplementaryTaskType, initialCpBalance, userName, companyName, jobTitle, heureEmbauchePrevue, soldeTotalCP, joursCPPrisCycle, lastMonthlyPdfReportMonth, monthlyReports]);
+  }, [user, isGuest, saveConfig, status, activeShiftId, scheduledShiftId, nextAutoStart, shifts, logs, breakStartDateTime, breakEndTimeActual, contractStartDate, hourlyRate, payRateMode, seniorityBonusDisplayMode, supplementaryTaskType, initialCpBalance, userName, companyName, jobTitle, heureEmbauchePrevue, soldeTotalCP, joursCPPrisCycle, lastMonthlyPdfReportMonth, monthlyReports]);
 
   // Handle page visibility and unload for critical data saving
   useEffect(() => {
@@ -1149,7 +1041,7 @@ const App: React.FC = () => {
 
   const seniorityInfo = useMemo(() => {
     if (!contractStartDate) return { years: 0, months: 0, bonus: 0, extraDaysCP: 0, text: "N/A", detailedText: "N/A", nextAnniversaryText: "" };
-    const start = new Date(contractStartDate);
+    const start = /^\d{4}-\d{2}-\d{2}/.test(contractStartDate) ? parseLocalDate(contractStartDate.slice(0, 10)) : new Date(contractStartDate);
     if (isNaN(start.getTime())) return { years: 0, months: 0, bonus: 0, extraDaysCP: 0, text: "N/A", detailedText: "N/A", nextAnniversaryText: "" };
     const now = new Date();
     
@@ -1234,22 +1126,16 @@ const App: React.FC = () => {
 
         setInitialCpBalance(prev => parseFloat((prev + totalToCredit).toFixed(3)));
         setLastCpAccrualDate(currentMonthStr);
-        
-        addNotification(
-          "Crédit mensuel de congés",
-          `Votre solde a été crédité de ${totalToCredit.toLocaleString('fr-FR', { minimumFractionDigits: 2, maximumFractionDigits: 3 })} j au titre de vos congés mensuels (${daysPerMonth.toLocaleString('fr-FR', { minimumFractionDigits: 2, maximumFractionDigits: 3 })} j/mois).`,
-          'success'
-        );
       }
     }
-  }, [currentTime, onboarded, configLoading, lastCpAccrualDate, weeklyContractHours, cpCalculationMode, addNotification]);
+  }, [currentTime, onboarded, configLoading, lastCpAccrualDate, weeklyContractHours, cpCalculationMode]);
 
   // Attribution de la majoration d'ancienneté (jours de congés supplémentaires)
   // RÈGLE : Ne s'incrémente UNIQUEMENT qu'à la date anniversaire du contrat de travail, une seule fois par an, et JAMAIS tous les mois !
   useEffect(() => {
     if (!onboarded || configLoading || !contractStartDate) return;
 
-    const startDate = new Date(contractStartDate);
+    const startDate = /^\d{4}-\d{2}-\d{2}/.test(contractStartDate) ? parseLocalDate(contractStartDate.slice(0, 10)) : new Date(contractStartDate);
     if (isNaN(startDate.getTime())) return;
 
     const currentYear = currentTime.getFullYear();
@@ -1277,99 +1163,11 @@ const App: React.FC = () => {
     if (hasReachedAnniversaryThisYear && (!lastYearAccrued || lastYearAccrued < currentYear)) {
       if (seniorityInfo.extraDaysCP > 0) {
         setInitialCpBalance(prev => parseFloat((prev + seniorityInfo.extraDaysCP).toFixed(3)));
-        addNotification(
-          "Majoration d'ancienneté",
-          `À l'occasion de votre date anniversaire de contrat (${seniorityInfo.years} an${seniorityInfo.years > 1 ? 's' : ''} d'ancienneté), votre solde de congés a été crédité de ${seniorityInfo.extraDaysCP} jour${seniorityInfo.extraDaysCP > 1 ? 's' : ''} de majoration d'ancienneté.`,
-          'success'
-        );
       }
       setLastSeniorityAccrualYear(currentYearStr);
       localStorage.setItem('ambuflow_last_seniority_accrual_year', currentYearStr);
     }
-  }, [currentTime, onboarded, configLoading, contractStartDate, lastSeniorityAccrualYear, seniorityInfo.extraDaysCP, seniorityInfo.years, addNotification]);
-  // Permissions et Notifications
-  useEffect(() => {
-    // Demande de permissions Notifications
-    if (pushEnabled && "Notification" in window) {
-      if (Notification.permission === "default") {
-        Notification.requestPermission().then(permission => {
-          if (permission === 'granted') {
-            requestForToken();
-          }
-        });
-      } else if (Notification.permission === 'granted') {
-        requestForToken();
-      }
-    }
-  }, [pushEnabled]);
-
-  // Écouteur de messages FCM en premier plan
-  useEffect(() => {
-    if (!pushEnabled) return;
-
-    const unsubscribe = onMessageListener((payload: any) => {
-      if (payload?.notification) {
-        addNotification(
-          payload.notification.title || "Notification",
-          payload.notification.body || "",
-          'info'
-        );
-      }
-      
-      // Déclenchement personnalisé via Data Payload
-      if (payload?.data?.type === 'MEAL_TRIGGER') {
-        console.log("FCM: Déclenchement à distance de la suggestion repas");
-      }
-    });
-
-    return () => {
-      if (typeof unsubscribe === 'function') unsubscribe();
-    };
-  }, [pushEnabled, addNotification]);
-
-  // Notification Restaurant Automatique
-  useEffect(() => {
-    if (!pushEnabled) return;
-
-    const checkMealNotification = () => {
-      const now = new Date();
-      const hour = now.getHours();
-      const isMealTime = (hour >= 11 && hour <= 14) || (hour >= 18 && hour <= 20);
-      
-      if (isMealTime) {
-        const todayStr = getLocalDateString(now);
-        const mealKey = `meal_notif_${todayStr}_${hour < 15 ? 'lunch' : 'dinner'}`;
-        
-        if (!localStorage.getItem(mealKey)) {
-          localStorage.setItem(mealKey, 'true');
-        }
-      }
-    };
-
-    // Déclenchement sur passage en pause repas
-    if (status === ServiceStatus.BREAK) {
-      const activeShift = shifts.find(s => s.id === activeShiftId);
-      const lastBreak = activeShift?.breaks?.[activeShift.breaks.length - 1];
-      if (lastBreak?.isMeal) {
-        checkMealNotification();
-      }
-    }
-    
-    // Vérification périodique si en service
-    const interval = setInterval(() => {
-      if (status === ServiceStatus.WORKING) {
-        const now = new Date();
-        const hour = now.getHours();
-        const mins = now.getMinutes();
-        // Suggestion à 12h00 et 19h00 pile si en mission
-        if ((hour === 12 && mins === 0) || (hour === 19 && mins === 0)) {
-          checkMealNotification();
-        }
-      }
-    }, 60000);
-
-    return () => clearInterval(interval);
-  }, [status, activeShiftId, shifts, pushEnabled, addNotification]);
+  }, [currentTime, onboarded, configLoading, contractStartDate, lastSeniorityAccrualYear, seniorityInfo.extraDaysCP, seniorityInfo.years]);
 
   // Exportation PDF mensuelle automatique dès le 1er du mois (pour le mois précédent)
   const autoPdfTriggeredMonthRef = useRef<string | null>(null);
@@ -1407,12 +1205,7 @@ const App: React.FC = () => {
       } catch {}
       return next;
     });
-    addNotification(
-      "Rapport mensuel envoyé",
-      `Le rapport PDF (${details.monthKey}) a été envoyé sur votre boîte mail (${details.recipient}).`,
-      'success'
-    );
-  }, [addNotification]);
+  }, []);
 
   const handleMarkReportFailed = useCallback((monthKey: string, errorMessage: string) => {
     setMonthlyReports(prev => {
@@ -1486,12 +1279,6 @@ const App: React.FC = () => {
           localStorage.setItem('ambuflow_last_monthly_pdf_report_month', currentMonthKey);
         } catch {}
 
-        addNotification(
-          `Rapport PDF prêt · ${built.monthTitle}`,
-          `Le rapport mensuel de ${built.monthTitle} a été généré automatiquement pour le 1er du mois. Envoyez-le sur votre boîte mail ou consultez-le dans l'onglet Agenda.`,
-          'info'
-        );
-
         setAutoMonthlyConfirmReport(built);
         setShowAutoMonthlyConfirmModal(true);
       } catch (err) {
@@ -1514,8 +1301,7 @@ const App: React.FC = () => {
     workRegime,
     userName,
     companyName,
-    handleArchiveReport,
-    addNotification
+    handleArchiveReport
   ]);
 
   const effectiveHourlyRate = useMemo(() => {
@@ -1554,17 +1340,9 @@ const App: React.FC = () => {
 
   // Automatisation du cumul des CP (chaque 1er du mois) - Déjà géré dans checkMonthlyReport
 
-  useEffect(() => {
-    // Initialisation des canaux et permissions
-    setupNotificationChannels();
-    if (pushEnabled) {
-      requestNotificationPermissions();
-    }
-  }, [pushEnabled]);
-
   const addLog = useCallback((action: string, type: ActivityLog['type']) => {
     const now = currentTime;
-    const newLog: ActivityLog = { id: Math.random().toString(36).substr(2, 9), action, time: now.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }), timestamp: now, type };
+    const newLog: ActivityLog = { id: Math.random().toString(36).substr(2, 9), action, time: formatTimeHHMM(now), timestamp: now, type };
     const finalLog = sanitizeData(newLog);
     setLogs(prev => [finalLog, ...prev]);
   }, [currentTime]);
@@ -1700,8 +1478,7 @@ const App: React.FC = () => {
     addLog("Début de service", "start");
     setNextAutoStart(null);
     setScheduledShiftId(null);
-    addNotification("SERVICE ACTIVÉ", "Prudence sur la route.", "success");
-  }, [currentTime, activeShiftId, addLog, addNotification, userName, shifts]);
+  }, [currentTime, activeShiftId, addLog, userName, shifts]);
 
   const handleAutoStartService = useCallback((shiftId: string, startTime: string, shiftDay: string) => {
     const [h, m] = startTime.split(':').map(Number);
@@ -1710,12 +1487,11 @@ const App: React.FC = () => {
     setScheduledShiftId(shiftId);
     setNextAutoStart(startDate);
     setActiveTab('home');
-    addNotification("PLANIFICATION", `Prise de poste prévue le ${d}/${mon} à ${startTime}`, "info");
-  }, [addNotification]);
+  }, []);
 
   const handleEndService = useCallback(() => {
     const now = currentTime;
-    const endTimeStr = now.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
+    const endTimeStr = formatTimeHHMM(now);
     
     if (activeShiftId) {
       const shiftToFinish = shifts.find(s => s.id === activeShiftId);
@@ -1733,8 +1509,7 @@ const App: React.FC = () => {
     setActiveShiftId(null);
     setBreakEndTimeActual(null);
     setBreakStartDateTime(null);
-    addNotification("FIN DE SERVICE", "Repos mérité !", "info");
-  }, [currentTime, activeShiftId, addLog, addNotification, shifts]);
+  }, [currentTime, activeShiftId, addLog, shifts]);
 
   const stopServiceSilently = useCallback(() => {
     setStatus(ServiceStatus.OFF);
@@ -1743,8 +1518,7 @@ const App: React.FC = () => {
     setBreakEndTimeActual(null);
     setBreakStartDateTime(null);
     addLog("Clôture de service (via Agenda)", "end");
-    addNotification("MISSION CLÔTURÉE", "Le compteur journalier a été arrêté.", "info");
-  }, [addLog, addNotification]);
+  }, [addLog]);
 
   const handleEndShift = useCallback(() => {
     handleEndService();
@@ -1763,14 +1537,11 @@ const App: React.FC = () => {
         const configRef = doc(db, 'users', user.uid);
         await setDoc(configRef, sanitizeData({ shifts: [], updatedAt: new Date().toISOString() }), { merge: true });
       }
-      
-      addNotification("Planning vidé", "Toutes les entrées ont été supprimées avec succès.", "success");
     } catch (error: any) {
       console.error("Error clearing shifts inside Firestore:", error);
       setDeleteError("Erreur lors de la suppression définitive du planning.");
-      addNotification("Erreur de suppression", "Impossible de vider le planning.", "error");
     }
-  }, [user, stopServiceSilently, addNotification]);
+  }, [user, stopServiceSilently]);
 
   const deleteShift = useCallback(async (id: string) => {
     try {
@@ -1815,63 +1586,11 @@ const App: React.FC = () => {
         const configRef = doc(db, 'users', user.uid);
         await setDoc(configRef, sanitizeData({ shifts: updatedShifts, status: (activeShiftId === id || isTodayShift) ? ServiceStatus.OFF : status, activeShiftId: (activeShiftId === id || isTodayShift) ? null : activeShiftId, updatedAt: new Date().toISOString() }), { merge: true });
       }
-      addNotification("Mission supprimée", "L'entrée du planning a été retirée.", "success");
     } catch (error: any) {
       console.error("Error deleting shift inside Firestore:", error);
       setDeleteError("Erreur lors de la suppression de la mission.");
-      addNotification("Erreur de suppression", "Impossible de supprimer la mission.", "error");
     }
-  }, [user, shifts, activeShiftId, currentTime, status, stopServiceSilently, addNotification]);
-
-  const deleteCurrentShift = useCallback(async () => {
-    const todayStr = getLocalDateString(currentTime);
-    const todayShift = shifts.find(s => s.day === todayStr);
-    const idDocumentFirestore = todayShift?.id || activeShiftId;
-    
-    try {
-      setDeleteError(null);
-      
-      // 1. ARRÊT CHRONO ET EXTINCTION VISUELLE IMMÉDIATE (AVANT LES REQUÊTES RÉSEAU)
-      setServiceStatus('OFF');
-      setStatus(ServiceStatus.OFF);
-      setCurrentShift(null);
-      setBreaks([]);
-      setActiveShiftId(null);
-      setSessionStartTime(null);
-      setBreakEndTimeActual(null);
-      setBreakStartDateTime(null);
-
-      // 2. NETTOYAGE FORCE DU TABLEAU LOCAL
-      const updatedShifts = shifts.filter(s => s.id !== idDocumentFirestore && s.day !== todayStr);
-      setShifts(updatedShifts);
-
-      // 3. SUPPRESSION DANS FIRESTORE
-      if (idDocumentFirestore && user && user.uid !== 'local_user' && !(window as any).firestoreQuotaExceeded) {
-        try {
-          await deleteDoc(doc(db, 'shifts', idDocumentFirestore));
-        } catch (fsErr) {
-          console.info("Info: Aucun document individuel correspondant dans la collection secondaire 'shifts'.");
-        }
-      }
-
-      // Sync with Firestore profile users configuration if logged in
-      if (user && user.uid !== 'local_user' && !(window as any).firestoreQuotaExceeded) {
-        const configRef = doc(db, 'users', user.uid);
-        await setDoc(configRef, sanitizeData({ 
-          shifts: updatedShifts, 
-          status: ServiceStatus.OFF,
-          activeShiftId: null,
-          updatedAt: new Date().toISOString() 
-         }), { merge: true });
-      }
-      
-      addNotification("Journée annulée", "La garde de la journée a été supprimée.", "success");
-    } catch (error: any) {
-      console.error("Error deleting current day shift inside Firestore:", error);
-      setDeleteError("Erreur lors de la suppression de la journée.");
-      addNotification("Erreur de suppression", "Impossible d'annuler la journée.", "error");
-    }
-  }, [user, shifts, activeShiftId, currentTime, addNotification]);
+  }, [user, shifts, activeShiftId, currentTime, status, stopServiceSilently]);
 
   const handleAnnulerJournee = async (forceWithoutConfirm = false) => {
     if (!forceWithoutConfirm) {
@@ -1921,8 +1640,6 @@ const App: React.FC = () => {
           updatedAt: new Date().toISOString() 
         }), { merge: true });
       }
-
-      addNotification("Journée annulée", "Journée annulée avec succès et planning libéré !", "success");
     } catch (error) {
       console.error("Erreur lors du déverrouillage :", error);
     }
@@ -1935,8 +1652,6 @@ const App: React.FC = () => {
   const handleResume = useCallback(async (customTime?: Date) => {
     const resumeTime = customTime || new Date();
     
-    // Annuler toute notification en attente dans le Service Worker
-    cancelServiceWorkerBreakNotification();
     localStorage.removeItem('ambuflow_break_notified_end');
 
     // First, let's prepare the updated shifts locally so we can write immediately
@@ -1954,7 +1669,7 @@ const App: React.FC = () => {
           // on conserve impérativement la durée de pause sélectionnée par l'utilisateur
           if (breakEndTimeActual && resumeTime.getTime() >= breakEndTimeActual.getTime()) {
             lastBreak.duration = plannedDuration;
-            lastBreak.end = breakEndTimeActual.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
+            lastBreak.end = formatTimeHHMM(breakEndTimeActual);
           } else {
             // Reprise anticipée avant la fin du temps sélectionné
             const [startH, startM] = lastBreak.start.split(':').map(Number);
@@ -1970,7 +1685,7 @@ const App: React.FC = () => {
             actualDuration = Math.min(plannedDuration, Math.max(1, actualDuration));
             
             lastBreak.duration = actualDuration;
-            lastBreak.end = resumeTime.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
+            lastBreak.end = formatTimeHHMM(resumeTime);
           }
           
           updatedBreaks[lastIndex] = lastBreak;
@@ -1984,7 +1699,7 @@ const App: React.FC = () => {
     const newLog: ActivityLog = { 
       id: Math.random().toString(36).substr(2, 9), 
       action: "Reprise de mission", 
-      time: resumeTime.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }), 
+      time: formatTimeHHMM(resumeTime), 
       timestamp: resumeTime, 
       type: "resume" 
     };
@@ -2042,12 +1757,16 @@ const App: React.FC = () => {
         initialCpBalance,
         lastCpAccrualDate,
         lastSeniorityAccrualYear,
+        lastMonthlyPdfReportMonth,
+        monthlyReports,
         customHours,
         weekendDays,
-        pushEnabled,
         followSystemTheme,
         themeChoice,
         onboarded,
+        heureEmbauchePrevue,
+        soldeTotalCP,
+        joursCPPrisCycle,
         roles,
         primaryRole,
         weeklyContractHours,
@@ -2063,26 +1782,22 @@ const App: React.FC = () => {
         logs: updatedLogs,
         breakStartDateTime: null,
         breakEndTimeActual: null,
-        notifications: notifications.map(n => ({
-          ...n,
-          timestamp: n.timestamp instanceof Date ? n.timestamp.toISOString() : n.timestamp
-        })),
         updatedAt: new Date().toISOString()
       };
 
       try {
-        const { notifications: _, ...configToSave } = config;
-        localStorage.setItem('ambuflow_config', JSON.stringify(configToSave));
+        localStorage.setItem('ambuflow_config', JSON.stringify(config));
 
-        const sanitizedConfig = sanitizeData(config);
-        console.log("Firestore: Direct saving break completion status to database...");
-        await setDoc(doc(db, 'users', user.uid), sanitizedConfig, { merge: true });
-        console.log("Firestore: Direct saving completed successfully!");
+        if (!(window as any).firestoreQuotaExceeded) {
+          const sanitizedConfig = sanitizeData(config);
+          console.log("Firestore: Direct saving break completion status to database...");
+          await setDoc(doc(db, 'users', user.uid), sanitizedConfig, { merge: true });
+          console.log("Firestore: Direct saving completed successfully!");
+        }
         
         // Quota recovery mechanism: if it succeeded, clear any quota flags!
-        if ((window as any).firestoreQuotaExceeded || localStorage.getItem('firestore_quota_exceeded') === 'true') {
+        if (!(window as any).firestoreQuotaExceeded && localStorage.getItem('firestore_quota_exceeded') === 'true') {
           console.log("Firestore: Quota error cleared upon successful direct transaction!");
-          (window as any).firestoreQuotaExceeded = false;
           localStorage.removeItem('firestore_quota_exceeded');
           setIsQuotaExceeded(false);
           await enableNetwork(db).catch(err => console.error("Could not re-enable network:", err));
@@ -2095,6 +1810,7 @@ const App: React.FC = () => {
   }, [
     activeShiftId,
     status,
+    breakEndTimeActual,
     shifts,
     logs,
     autoGeo,
@@ -2132,12 +1848,16 @@ const App: React.FC = () => {
     initialCpBalance,
     lastCpAccrualDate,
     lastSeniorityAccrualYear,
+    lastMonthlyPdfReportMonth,
+    monthlyReports,
     customHours,
     weekendDays,
-    pushEnabled,
     followSystemTheme,
     themeChoice,
     onboarded,
+    heureEmbauchePrevue,
+    soldeTotalCP,
+    joursCPPrisCycle,
     roles,
     primaryRole,
     weeklyContractHours,
@@ -2146,15 +1866,12 @@ const App: React.FC = () => {
     seniorityBonusDisplayMode,
     supplementaryTaskType,
     scheduledShiftId,
-    nextAutoStart,
-    notifications
+    nextAutoStart
   ]);
 
   const handleOpenBreakModal = useCallback((type: 'meal' | 'coffee') => {
-    // Demander la permission notification si pas encore accordée
-    requestNotificationPermissions().catch(() => {});
     setBreakType(type);
-    setBreakStartTime(currentTime.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }));
+    setBreakStartTime(formatTimeHHMM(currentTime));
     setBreakDuration(type === 'meal' ? 30 : 20);
     setBreakLocation('Entreprise');
     setShowBreakModal(true);
@@ -2195,8 +1912,8 @@ const App: React.FC = () => {
     setBreakEndTimeActual(endDate);
     
     // Format the start/end times precisely based on the start moment chosen
-    const actualStartTimeStr = `${startDate.getHours().toString().padStart(2, '0')}:${startDate.getMinutes().toString().padStart(2, '0')}`;
-    const endTimeStr = endDate.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
+    const actualStartTimeStr = formatTimeHHMM(startDate);
+    const endTimeStr = formatTimeHHMM(endDate);
 
     // Persist immediately to localStorage
     localStorage.setItem('ambuflow_break_start_datetime', startDate.toISOString());
@@ -2204,11 +1921,6 @@ const App: React.FC = () => {
     localStorage.setItem('ambuflow_break_duration', safeDuration.toString());
     localStorage.setItem('ambuflow_break_type', breakType);
     localStorage.removeItem('ambuflow_break_notified_end');
-
-    // Programmer la notification de fin de pause dans le Service Worker (pour fonctionner téléphone éteint / veille)
-    const breakTitle = breakType === 'meal' ? '🍽️ Fin de pause repas' : '☕ Fin de pause café';
-    const breakMsg = `Votre pause de ${safeDuration} min est terminée. Prêt pour la reprise de service !`;
-    scheduleServiceWorkerBreakNotification(breakTitle, breakMsg, endDate.getTime());
 
     let updatedShifts = [...shifts];
     if (activeShiftId) {
@@ -2255,7 +1967,7 @@ const App: React.FC = () => {
     const newLog: ActivityLog = { 
       id: Math.random().toString(36).substr(2, 9), 
       action: logAction, 
-      time: startDate.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }), 
+      time: formatTimeHHMM(startDate), 
       timestamp: startDate, 
       type: "break" 
     };
@@ -2305,12 +2017,16 @@ const App: React.FC = () => {
         initialCpBalance,
         lastCpAccrualDate,
         lastSeniorityAccrualYear,
+        lastMonthlyPdfReportMonth,
+        monthlyReports,
         customHours,
         weekendDays,
-        pushEnabled,
         followSystemTheme,
         themeChoice,
         onboarded,
+        heureEmbauchePrevue,
+        soldeTotalCP,
+        joursCPPrisCycle,
         roles,
         primaryRole,
         weeklyContractHours,
@@ -2326,21 +2042,18 @@ const App: React.FC = () => {
         logs: updatedLogs,
         breakStartDateTime: startDate.toISOString(),
         breakEndTimeActual: endDate.toISOString(),
-        notifications: notifications.map(n => ({
-          ...n,
-          timestamp: n.timestamp instanceof Date ? n.timestamp.toISOString() : n.timestamp
-        })),
         updatedAt: new Date().toISOString()
       };
 
       try {
-        const { notifications: _, ...configToSave } = config;
-        localStorage.setItem('ambuflow_config', JSON.stringify(configToSave));
+        localStorage.setItem('ambuflow_config', JSON.stringify(config));
 
-        const sanitizedConfig = sanitizeData(config);
-        console.log("Firestore: Direct saving break start status to database...");
-        await setDoc(doc(db, 'users', user.uid), sanitizedConfig, { merge: true });
-        console.log("Firestore: Direct saving start completed successfully!");
+        if (!(window as any).firestoreQuotaExceeded) {
+          const sanitizedConfig = sanitizeData(config);
+          console.log("Firestore: Direct saving break start status to database...");
+          await setDoc(doc(db, 'users', user.uid), sanitizedConfig, { merge: true });
+          console.log("Firestore: Direct saving start completed successfully!");
+        }
       } catch (error) {
         console.error("Error direct-saving break start to Firestore:", error);
         handleFirestoreError(error, OperationType.WRITE, `users/${user.uid}`);
@@ -2393,12 +2106,16 @@ const App: React.FC = () => {
     initialCpBalance,
     lastCpAccrualDate,
     lastSeniorityAccrualYear,
+    lastMonthlyPdfReportMonth,
+    monthlyReports,
     customHours,
     weekendDays,
-    pushEnabled,
     followSystemTheme,
     themeChoice,
     onboarded,
+    heureEmbauchePrevue,
+    soldeTotalCP,
+    joursCPPrisCycle,
     roles,
     primaryRole,
     weeklyContractHours,
@@ -2407,8 +2124,7 @@ const App: React.FC = () => {
     seniorityBonusDisplayMode,
     supplementaryTaskType,
     scheduledShiftId,
-    nextAutoStart,
-    notifications
+    nextAutoStart
   ]);
 
   const renderBreakTimer = useCallback(() => {
@@ -2429,18 +2145,6 @@ const App: React.FC = () => {
     const s = totalSecsLeft % 60;
     return `${m.toString().padStart(2, '0')}:${s.toString().padStart(2, '0')}`;
   }, [breakStartDateTime, breakEndTimeActual, currentTime]);
-
-  const handleLogout = useCallback(async () => {
-    try {
-      await auth.signOut();
-      setUser(null);
-      // We don't clear localStorage.getItem('ambuflow_config') as per requirements
-      localStorage.removeItem('ambuflow_auth_session');
-      setActiveTab('home');
-    } catch (error) {
-      console.error("Error signing out:", error);
-    }
-  }, []);
 
   const handleResetData = useCallback(async () => {
     isResettingRef.current = true;
@@ -2493,7 +2197,6 @@ const App: React.FC = () => {
         initialCpBalance: 0,
         customHours: "",
         followSystemTheme: true,
-        pushEnabled: true,
         onboarded: true, // Onboarding has been removed
         roles: [],
         primaryRole: "",
@@ -2530,9 +2233,7 @@ const App: React.FC = () => {
       // 4. Sign out
       await signOut(auth);
 
-      // 5. Success Feedback & Reload
-      addNotification("Compte réinitialisé", "Toutes vos données ont été supprimées et vous avez été déconnecté.", "success");
-      
+      // 5. Reload
       setTimeout(() => {
         window.location.reload();
       }, 500);
@@ -2623,8 +2324,6 @@ const App: React.FC = () => {
       setIsGuest(false);
 
       // 4. Redirect to Root
-      addNotification("Compte supprimé", "Votre compte et vos données ont été définitivement supprimés.", "success");
-      
       setTimeout(() => {
         window.location.href = '/';
       }, 500);
@@ -2636,7 +2335,7 @@ const App: React.FC = () => {
       setIsHardDeleting(false);
       isResettingRef.current = false;
     }
-  }, [user, handleResetData, addNotification]);
+  }, [user, handleResetData]);
 
   // Détecte automatiquement la prochaine embauche / prise de poste planifiée dans l'agenda
   useEffect(() => {
@@ -2748,7 +2447,6 @@ const App: React.FC = () => {
             if (currentTime >= todayPlannedTime) {
               localStorage.setItem(autostartKey, 'true');
               handleStartService(null, todayPlannedTime);
-              addNotification("EMBAUCHE AUTOMATIQUE", `Votre service a été démarré automatiquement à ${heureEmbauchePrevue}.`, "success");
             }
           }
         }
@@ -2756,7 +2454,7 @@ const App: React.FC = () => {
         console.error("Error in auto starting shift on scheduled time:", e);
       }
     }
-  }, [currentTime, configLoading, status, heureEmbauchePrevue, shifts, handleStartService, addNotification]);
+  }, [currentTime, configLoading, status, heureEmbauchePrevue, shifts, handleStartService]);
 
   // Surveillance du réveil du téléphone (screen off / lock / reboot / onglet en arrière-plan)
   useEffect(() => {
@@ -2775,11 +2473,6 @@ const App: React.FC = () => {
             localStorage.setItem('ambuflow_break_notified_end', 'true');
             playBreakEndAlarm();
             triggerBreakVibration();
-            addNotification(
-              "PAUSE TERMINÉE",
-              "Votre temps de pause sélectionné est écoulé. Prêt pour la reprise !",
-              "warning"
-            );
           }
         }
       }
@@ -2795,7 +2488,7 @@ const App: React.FC = () => {
       window.removeEventListener('pageshow', checkWakeUp);
       window.removeEventListener('online', checkWakeUp);
     };
-  }, [addNotification]);
+  }, []);
 
   // Alerte en direct quand le décompte arrive à 00:00 avec écran allumé
   useEffect(() => {
@@ -2805,16 +2498,9 @@ const App: React.FC = () => {
         localStorage.setItem('ambuflow_break_notified_end', 'true');
         playBreakEndAlarm();
         triggerBreakVibration();
-        addNotification(
-          "PAUSE TERMINÉE",
-          "Le temps de pause sélectionné est écoulé. Prêt pour la reprise de mission !",
-          "warning"
-        );
       }
     }
-  }, [currentTime, status, breakEndTimeActual, addNotification]);
-
-
+  }, [currentTime, status, breakEndTimeActual]);
 
   useEffect(() => {
     localStorage.setItem('ambuflow_status', status);
@@ -2832,14 +2518,13 @@ const App: React.FC = () => {
     if (breakEndTimeActual) localStorage.setItem('ambuflow_break_end', breakEndTimeActual.toISOString());
     else localStorage.removeItem('ambuflow_break_end');
 
-    localStorage.setItem('ambuflow_notifications', JSON.stringify(notifications));
     localStorage.setItem('ambuflow_user_stats', JSON.stringify(userStats));
-  }, [status, logs, activeShiftId, scheduledShiftId, heureEmbauchePrevue, shifts, nextAutoStart, breakStartDateTime, breakEndTimeActual, userStats, notifications]);
+  }, [status, logs, activeShiftId, scheduledShiftId, heureEmbauchePrevue, shifts, nextAutoStart, breakStartDateTime, breakEndTimeActual, userStats]);
 
   // Logique AFGSU
   const afgsuStatus = useMemo(() => {
     if (!afgsuDate) return null;
-    const lastDate = new Date(afgsuDate);
+    const lastDate = /^\d{4}-\d{2}-\d{2}/.test(afgsuDate) ? parseLocalDate(afgsuDate.slice(0, 10)) : new Date(afgsuDate);
     const expiryDate = new Date(lastDate);
     expiryDate.setFullYear(lastDate.getFullYear() + 4);
     
@@ -2854,7 +2539,7 @@ const App: React.FC = () => {
   // Logique Aptitude Médicale
   const medicalStatus = useMemo(() => {
     if (!medicalExpiryDate) return null;
-    const lastDate = new Date(medicalExpiryDate);
+    const lastDate = /^\d{4}-\d{2}-\d{2}/.test(medicalExpiryDate) ? parseLocalDate(medicalExpiryDate.slice(0, 10)) : new Date(medicalExpiryDate);
     const expiryDate = new Date(lastDate);
     expiryDate.setFullYear(lastDate.getFullYear() + 5);
     
@@ -2869,7 +2554,7 @@ const App: React.FC = () => {
   // Logique Taxi Card
   const taxiCardStatus = useMemo(() => {
     if (!hasTaxiCard || !taxiCardExpiryDate) return null;
-    const expiryDate = new Date(taxiCardExpiryDate);
+    const expiryDate = /^\d{4}-\d{2}-\d{2}/.test(taxiCardExpiryDate) ? parseLocalDate(taxiCardExpiryDate.slice(0, 10)) : new Date(taxiCardExpiryDate);
     const diffMs = expiryDate.getTime() - currentTime.getTime();
     const diffMonths = diffMs / (1000 * 60 * 60 * 24 * 30.44);
     if (diffMs <= 0) return 'expired';
@@ -2880,7 +2565,7 @@ const App: React.FC = () => {
   // Logique Taxi FPC (5 ans)
   const taxiFpcStatus = useMemo(() => {
     if (!hasTaxiCard || !taxiFpcDate) return null;
-    const lastDate = new Date(taxiFpcDate);
+    const lastDate = /^\d{4}-\d{2}-\d{2}/.test(taxiFpcDate) ? parseLocalDate(taxiFpcDate.slice(0, 10)) : new Date(taxiFpcDate);
     const expiryDate = new Date(lastDate);
     expiryDate.setFullYear(lastDate.getFullYear() + 5);
     const diffMs = expiryDate.getTime() - currentTime.getTime();
@@ -2899,7 +2584,7 @@ const App: React.FC = () => {
       }
     });
     
-    const baseCp = typeof initialCpBalance === 'number' && !isNaN(initialCpBalance) && initialCpBalance > 0 ? initialCpBalance : 23.17;
+    const baseCp = typeof initialCpBalance === 'number' && !isNaN(initialCpBalance) && initialCpBalance >= 0 ? initialCpBalance : 23.17;
     return {
       cp: baseCp,
       usedCp: 0
@@ -2923,9 +2608,14 @@ const App: React.FC = () => {
     const isCurrentlyInBreak = status === ServiceStatus.BREAK && activeShift.breaks?.length;
     const lastBreak = isCurrentlyInBreak ? activeShift.breaks![activeShift.breaks!.length - 1] : null;
     
-    let effectiveNow = isCurrentlyInBreak 
-        ? new Date(y, mon - 1, d, parseInt(lastBreak!.start.split(':')[0]), parseInt(lastBreak!.start.split(':')[1]))
-        : currentTime;
+    let effectiveNow = currentTime;
+    if (isCurrentlyInBreak && lastBreak?.start && lastBreak.start.includes(':')) {
+      const [bh, bm] = lastBreak.start.split(':').map(v => parseInt(v, 10) || 0);
+      effectiveNow = new Date(y, mon - 1, d, bh, bm, 0, 0);
+      if (effectiveNow.getTime() < startDate.getTime()) {
+        effectiveNow = new Date(y, mon - 1, d + 1, bh, bm, 0, 0);
+      }
+    }
         
     let diffMs = effectiveNow.getTime() - startDate.getTime();
     if (diffMs < 0) diffMs = 0;
@@ -2959,12 +2649,6 @@ const App: React.FC = () => {
       ((shift.isLeave || shift.vehicle === 'CONGÉ') && (shift as any).leaveType === 'CP');
 
     if (isAbsenceForfaite) {
-      // Securing allowances: zero ground allowances or primes
-      const repas = false;
-      const indemniteUnique = false;
-      const indemniteSpeciale = false;
-      const dimancheFerie = false;
-
       return 420; // 7h créditées d'office
     }
 
@@ -3002,7 +2686,7 @@ const App: React.FC = () => {
       icon = CalendarRange;
       targetMin = (parseInt(hoursBase) || 35) * 60;
     } else if (workRegime === 'fortnightly') {
-      const referenceStartDate = modulationStartDate ? new Date(modulationStartDate) : new Date('2026-04-13'); 
+      const referenceStartDate = modulationStartDate ? parseLocalDate(modulationStartDate.slice(0, 10)) : parseLocalDate('2026-04-13'); 
       const cycleWeeks = 2; // Une quinzaine dure strictement 2 semaines
       const { startOfCycle, endOfCycle } = isWithinCustomModulationPeriod(currentTime, referenceStartDate, cycleWeeks, currentTime);
 
@@ -3066,7 +2750,7 @@ const App: React.FC = () => {
     } else if (workRegime === 'modulation') {
       const weeks = parseInt(modulationWeeks) || 4;
       const cycleDays = weeks * 7;
-      const anchor = modulationStartDate ? new Date(modulationStartDate) : (contractStartDate ? new Date(contractStartDate) : new Date(2024, 0, 1));
+      const anchor = modulationStartDate ? parseLocalDate(modulationStartDate.slice(0, 10)) : (contractStartDate ? parseLocalDate(contractStartDate.slice(0, 10)) : new Date(2024, 0, 1));
       anchor.setHours(0, 0, 0, 0);
       
       const diffMs = currentTime.getTime() - anchor.getTime();
@@ -3144,7 +2828,7 @@ const App: React.FC = () => {
     const cpGross = (cpMinutes / 60) * hourlyRateVal;
 
     return { title, subtitle, icon, value: formattedVal, color, extraData, progress, cpMinutes, cpGross };
-  }, [shifts, workRegime, calculateEffectiveMinutes, currentTime, contractStartDate, modulationStartDate, modulationWeeks, hoursBase, status, breakStartDateTime, joursCPPrisCycle]);
+  }, [shifts, workRegime, calculateEffectiveMinutes, currentTime, contractStartDate, modulationStartDate, modulationWeeks, hoursBase, status, breakStartDateTime, joursCPPrisCycle, effectiveHourlyRate, activeShiftId]);
 
   const todayStats = useMemo(() => {
     const todayStr = getLocalDateString(currentTime);
@@ -3212,7 +2896,7 @@ const App: React.FC = () => {
         const hasExternalBreak = s.breaks?.some(b => b.location === 'Extérieur');
 
         // 1. Indemnité de repas (15.54€)
-        if (startMin <= 660 && endMin >= 870 && hasExternalBreak) {
+        if (startMin <= 660 && (endMin >= 870 || endMin < startMin) && hasExternalBreak) {
           currentAllowances += IND_REPAS;
         }
 
@@ -3226,7 +2910,7 @@ const App: React.FC = () => {
         }
 
         // 3. Indemnité spéciale (4.34€)
-        if (hasExternalBreak && (startMin < 300 || endMin > 1260)) {
+        if (hasExternalBreak && (startMin < 300 || sEnd > 1260)) {
           currentAllowances += IND_SPECIALE;
         }
 
@@ -3311,7 +2995,7 @@ const App: React.FC = () => {
           const overlapEnd = Math.min(sEnd, 1860);
           if (overlapEnd - overlapStart >= 240) total += IND_REPAS_UNIQUE;
 
-          if (hasExternalBreak && (startMin < 300 || (endMin > 1260 && endMin <= 1440))) total += IND_SPECIALE;
+          if (hasExternalBreak && (startMin < 300 || sEnd > 1260)) total += IND_SPECIALE;
           if (isSundayOrHoliday(s.day)) total += IND_DIMANCHE_FERIE;
         }
       });
@@ -3380,7 +3064,7 @@ const App: React.FC = () => {
       monday.setHours(0, 0, 0, 0);
       periodShifts = shifts.filter(s => parseLocalDate(s.day) >= monday);
     } else if (workRegime === 'fortnightly') {
-      const referenceStartDate = modulationStartDate ? new Date(modulationStartDate) : new Date('2026-04-13'); 
+      const referenceStartDate = modulationStartDate ? parseLocalDate(modulationStartDate.slice(0, 10)) : parseLocalDate('2026-04-13'); 
       const cycleWeeks = 2; // Une quinzaine dure strictement 2 semaines
       periodShifts = shifts.filter(s => {
         const d = parseLocalDate(s.day);
@@ -3391,7 +3075,7 @@ const App: React.FC = () => {
     } else if (workRegime === 'modulation') {
       const weeks = parseInt(modulationWeeks) || 4;
       const cycleDays = weeks * 7;
-      const anchor = modulationStartDate ? new Date(modulationStartDate) : (contractStartDate ? new Date(contractStartDate) : new Date(2024, 0, 1));
+      const anchor = modulationStartDate ? parseLocalDate(modulationStartDate.slice(0, 10)) : (contractStartDate ? parseLocalDate(contractStartDate.slice(0, 10)) : new Date(2024, 0, 1));
       anchor.setHours(0, 0, 0, 0);
       
       const diffMs = currentTime.getTime() - anchor.getTime();
@@ -3561,11 +3245,6 @@ const App: React.FC = () => {
     
     const activeShift = activeShiftId ? shifts.find(s => s.id === activeShiftId) : null;
     const lastBreak = activeShift?.breaks?.[activeShift.breaks.length - 1];
-    
-    const minBreakDuration = lastBreak ? lastBreak.duration * 60 : BREAK_MIN_DURATION;
-    const elapsedBreakSeconds = status === ServiceStatus.BREAK && breakStartDateTime 
-      ? Math.floor((currentTime.getTime() - breakStartDateTime.getTime()) / 1000) 
-      : 0;
 
     const isBreakFinished = status === ServiceStatus.BREAK && !!breakEndTimeActual && currentTime.getTime() >= breakEndTimeActual.getTime();
     const canResume = status === ServiceStatus.BREAK;
@@ -3597,8 +3276,8 @@ const App: React.FC = () => {
     const vehicleImage = vehicleImages[activeVehicle] || vehicleImages.ASSU;
 
     return (
-      <div className={`w-full flex flex-col items-center p-4 pb-4 relative animate-fadeIn bg-transparent`}>
-        <div className="w-full max-w-7xl flex items-center justify-between mb-2">
+      <div className={`w-full flex flex-col items-center py-2 sm:py-4 relative animate-fadeIn bg-transparent`}>
+        <div className="w-full flex items-center justify-between mb-2">
           <div>
             <p className="text-[10px] font-black text-indigo-500 uppercase tracking-[0.2em] mb-1">
               Tableau de Bord
@@ -3606,12 +3285,12 @@ const App: React.FC = () => {
           </div>
         </div>
         {roles.length > 1 && (
-          <div className="w-full max-w-7xl flex gap-2 overflow-x-auto pb-2 no-scrollbar">
+          <div className="w-full flex gap-2 overflow-x-auto pb-2 no-scrollbar">
             {roles.map(role => (
               <button
                 key={role}
                 onClick={() => setPrimaryRole(role)}
-                className={`flex-none px-4 py-2 rounded-2xl text-[10px] font-black uppercase tracking-widest transition-all border ${
+                className={`flex-none min-h-[40px] px-4 py-2 rounded-2xl text-[10px] font-black uppercase tracking-widest transition-all border ${
                   primaryRole === role 
                     ? 'bg-indigo-600 border-indigo-400 text-white shadow-lg shadow-indigo-500/20' 
                     : (effectiveDarkMode ? 'bg-slate-900 border-white/5 text-slate-400' : 'bg-white border-slate-100 text-slate-500')
@@ -3624,92 +3303,92 @@ const App: React.FC = () => {
           </div>
         )}
         {afgsuStatus && afgsuStatus !== 'valid' && (
-          <div className={`w-full max-w-7xl p-4 rounded-[24px] border flex items-center gap-4 animate-slideUp ${
+          <div className={`w-full p-3.5 sm:p-4 rounded-[24px] border flex flex-wrap sm:flex-nowrap items-center gap-3 sm:gap-4 animate-slideUp mb-2 ${
             afgsuStatus === 'expired' 
               ? 'bg-rose-500/10 border-rose-500/30 text-rose-500 shadow-[0_0_20px_rgba(244,63,94,0.2)] animate-pulse-border' 
               : 'bg-orange-500/10 border-orange-500/30 text-orange-500'
           }`}>
-            <div className={`p-3 rounded-xl ${afgsuStatus === 'expired' ? 'bg-rose-500 text-white' : 'bg-orange-500 text-white'}`}>
+            <div className={`p-2.5 sm:p-3 rounded-xl shrink-0 ${afgsuStatus === 'expired' ? 'bg-rose-500 text-white' : 'bg-orange-500 text-white'}`}>
               <AlertTriangle size={20} />
             </div>
-            <div className="flex-1">
+            <div className="flex-1 min-w-[160px]">
               <p className="text-[10px] font-black uppercase tracking-widest opacity-60">Alerte AFGSU 2</p>
-              <p className="text-sm font-black">
+              <p className="text-xs sm:text-sm font-black">
                 {afgsuStatus === 'expired' ? 'VOTRE AFGSU 2 EST EXPIRÉ !' : 'AFGSU 2 arrive à expiration bientôt'}
               </p>
             </div>
-            <button onClick={() => setActiveTab('profile')} className={`px-4 py-2 rounded-xl text-[10px] font-black uppercase tracking-widest border transition-all ${
+            <button onClick={() => setActiveTab('profile')} className={`min-h-[40px] px-4 py-2 rounded-xl text-[10px] font-black uppercase tracking-widest border transition-all shrink-0 ${
               afgsuStatus === 'expired' ? 'border-rose-500/50 hover:bg-rose-500 hover:text-white' : 'border-orange-500/50 hover:bg-orange-500 hover:text-white'
             }`}>Gérer</button>
           </div>
         )}
 
         {medicalStatus && medicalStatus !== 'valid' && (
-          <div className={`w-full max-w-7xl p-4 rounded-[24px] border flex items-center gap-4 animate-slideUp ${
+          <div className={`w-full p-3.5 sm:p-4 rounded-[24px] border flex flex-wrap sm:flex-nowrap items-center gap-3 sm:gap-4 animate-slideUp mb-2 ${
             medicalStatus === 'expired' 
               ? 'bg-rose-500/10 border-rose-500/30 text-rose-500 shadow-[0_0_20px_rgba(244,63,94,0.2)] animate-pulse-border' 
               : 'bg-orange-500/10 border-orange-500/30 text-orange-500'
           }`}>
-            <div className={`p-3 rounded-xl ${medicalStatus === 'expired' ? 'bg-rose-500 text-white' : 'bg-orange-500 text-white'}`}>
+            <div className={`p-2.5 sm:p-3 rounded-xl shrink-0 ${medicalStatus === 'expired' ? 'bg-rose-500 text-white' : 'bg-orange-500 text-white'}`}>
               <ShieldAlert size={20} />
             </div>
-            <div className="flex-1">
+            <div className="flex-1 min-w-[160px]">
               <p className="text-[10px] font-black uppercase tracking-widest opacity-60">Aptitude Préfectorale</p>
-              <p className="text-sm font-black">
+              <p className="text-xs sm:text-sm font-black">
                 {medicalStatus === 'expired' ? '🔴 CONDUITE INTERDITE : Aptitude périmée' : 'Prendre RDV Médecin Agréé (Aptitude)'}
               </p>
             </div>
-            <button onClick={() => setActiveTab('profile')} className={`px-4 py-2 rounded-xl text-[10px] font-black uppercase tracking-widest border transition-all ${
+            <button onClick={() => setActiveTab('profile')} className={`min-h-[40px] px-4 py-2 rounded-xl text-[10px] font-black uppercase tracking-widest border transition-all shrink-0 ${
               medicalStatus === 'expired' ? 'border-rose-500/50 hover:bg-rose-500 hover:text-white' : 'border-orange-500/50 hover:bg-orange-500 hover:text-white'
             }`}>Gérer</button>
           </div>
         )}
 
         {taxiCardStatus && taxiCardStatus !== 'valid' && (
-          <div className={`w-full max-w-7xl p-4 rounded-[24px] border flex items-center gap-4 animate-slideUp ${
+          <div className={`w-full p-3.5 sm:p-4 rounded-[24px] border flex flex-wrap sm:flex-nowrap items-center gap-3 sm:gap-4 animate-slideUp mb-2 ${
             taxiCardStatus === 'expired' 
               ? 'bg-rose-500/10 border-rose-500/30 text-rose-500 shadow-[0_0_20px_rgba(244,63,94,0.2)] animate-pulse-border' 
               : 'bg-orange-500/10 border-orange-500/30 text-orange-500'
           }`}>
-            <div className={`p-3 rounded-xl ${taxiCardStatus === 'expired' ? 'bg-rose-500 text-white' : 'bg-orange-500 text-white'}`}>
+            <div className={`p-2.5 sm:p-3 rounded-xl shrink-0 ${taxiCardStatus === 'expired' ? 'bg-rose-500 text-white' : 'bg-orange-500 text-white'}`}>
               <Car size={20} />
             </div>
-            <div className="flex-1">
+            <div className="flex-1 min-w-[160px]">
               <p className="text-[10px] font-black uppercase tracking-widest opacity-60">Carte Pro Taxi</p>
-              <p className="text-sm font-black">
+              <p className="text-xs sm:text-sm font-black">
                 {taxiCardStatus === 'expired' ? '🔴 CARTE TAXI PÉRIMÉE' : 'La Carte Taxi expire bientôt'}
               </p>
             </div>
-            <button onClick={() => setActiveTab('profile')} className={`px-4 py-2 rounded-xl text-[10px] font-black uppercase tracking-widest border transition-all ${
+            <button onClick={() => setActiveTab('profile')} className={`min-h-[40px] px-4 py-2 rounded-xl text-[10px] font-black uppercase tracking-widest border transition-all shrink-0 ${
               taxiCardStatus === 'expired' ? 'border-rose-500/50 hover:bg-rose-500 hover:text-white' : 'border-orange-500/50 hover:bg-orange-500 hover:text-white'
             }`}>Gérer</button>
           </div>
         )}
 
         {taxiFpcStatus && taxiFpcStatus !== 'valid' && (
-          <div className={`w-full max-w-7xl p-4 rounded-[24px] border flex items-center gap-4 animate-slideUp ${
+          <div className={`w-full p-3.5 sm:p-4 rounded-[24px] border flex flex-wrap sm:flex-nowrap items-center gap-3 sm:gap-4 animate-slideUp mb-2 ${
             taxiFpcStatus === 'expired' 
               ? 'bg-rose-500/10 border-rose-500/30 text-rose-500 shadow-[0_0_20px_rgba(244,63,94,0.2)] animate-pulse-border' 
               : 'bg-orange-500/10 border-orange-500/30 text-orange-500'
           }`}>
-            <div className={`p-3 rounded-xl ${taxiFpcStatus === 'expired' ? 'bg-rose-500 text-white' : 'bg-orange-500 text-white'}`}>
+            <div className={`p-2.5 sm:p-3 rounded-xl shrink-0 ${taxiFpcStatus === 'expired' ? 'bg-rose-500 text-white' : 'bg-orange-500 text-white'}`}>
               <RefreshCw size={20} />
             </div>
-            <div className="flex-1">
+            <div className="flex-1 min-w-[160px]">
               <p className="text-[10px] font-black uppercase tracking-widest opacity-60">Formation Taxi (FPC)</p>
-              <p className="text-sm font-black">
+              <p className="text-xs sm:text-sm font-black">
                 {taxiFpcStatus === 'expired' ? '🔴 FPC TAXI EXPIRÉE' : 'Recyclage FPC Taxi nécessaire'}
               </p>
             </div>
-            <button onClick={() => setActiveTab('profile')} className={`px-4 py-2 rounded-xl text-[10px] font-black uppercase tracking-widest border transition-all ${
+            <button onClick={() => setActiveTab('profile')} className={`min-h-[40px] px-4 py-2 rounded-xl text-[10px] font-black uppercase tracking-widest border transition-all shrink-0 ${
               taxiFpcStatus === 'expired' ? 'border-rose-500/50 hover:bg-rose-500 hover:text-white' : 'border-orange-500/50 hover:bg-orange-500 hover:text-white'
             }`}>Gérer</button>
           </div>
         )}
-        <div className="w-full max-w-xl flex flex-col gap-5 mt-4 mb-4">
-
+        <div className="w-full grid grid-cols-1 lg:grid-cols-12 gap-4 sm:gap-5 mt-3 mb-4 items-start">
+          <div className="contents lg:flex lg:flex-col lg:col-span-7 lg:gap-5 min-w-0">
           <div 
-            className={`${bentoCardBase} w-full col-span-2 p-8 flex flex-col justify-between min-h-[340px] ${status === ServiceStatus.WORKING ? 'text-white border-none shadow-indigo-500/20 active-mission-card' : (isBreakActive ? 'text-white' : (status === ServiceStatus.BREAK ? 'bg-gradient-to-br from-amber-500 to-amber-700 text-white' : ((isTodayFerieChome || isTodayCP) ? 'bg-gradient-to-br from-violet-600 to-violet-950 text-white shadow-violet-500/20' : (isTodayFinished ? 'bg-gradient-to-br from-emerald-600 to-emerald-950 text-white shadow-emerald-500/20' : ''))))}`}
+            className={`${bentoCardBase} order-1 lg:order-none w-full p-5 sm:p-8 flex flex-col justify-between min-h-[290px] sm:min-h-[340px] ${status === ServiceStatus.WORKING ? 'text-white border-none shadow-indigo-500/20 active-mission-card' : (isBreakActive ? 'text-white' : (status === ServiceStatus.BREAK ? 'bg-gradient-to-br from-amber-500 to-amber-700 text-white' : ((isTodayFerieChome || isTodayCP) ? 'bg-gradient-to-br from-violet-600 to-violet-950 text-white shadow-violet-500/20' : (isTodayFinished ? 'bg-gradient-to-br from-emerald-600 to-emerald-950 text-white shadow-emerald-500/20' : ''))))}`}
             style={status === ServiceStatus.WORKING ? {
               backgroundImage: `linear-gradient(rgba(49, 46, 129, 0.8), rgba(30, 27, 75, 0.9)), url("${vehicleImage}")`,
               backgroundSize: 'cover',
@@ -3720,8 +3399,8 @@ const App: React.FC = () => {
               backgroundPosition: 'center'
             } : {})}
           >
-            <div className="flex justify-between items-start">
-              <div className="space-y-1">
+            <div className="flex justify-between items-start gap-2">
+              <div className="space-y-1 min-w-0">
                 <p className="text-[11px] font-black uppercase tracking-[0.2em] opacity-60 font-sans">
                   {status === ServiceStatus.OFF 
                     ? (nextAutoStart && scheduledShiftId ? 'PROCHAINE EMBAUCHE' : (isTodayFerieChome ? 'Jour Férié' : (isTodayCP ? 'Congé Payé' : (isTodayFinished ? 'Journée Terminée' : 'Disponibilité')))) 
@@ -3743,7 +3422,7 @@ const App: React.FC = () => {
                                 ? 'bg-emerald-300' 
                                 : 'bg-slate-500')
                   }`} />
-                  <h2 className="text-base sm:text-lg font-black tracking-tight font-sans whitespace-nowrap">
+                  <h2 className="text-base sm:text-lg font-black tracking-tight font-sans truncate">
                     {status === ServiceStatus.OFF 
                       ? (nextAutoStart && scheduledShiftId 
                           ? getShiftStatus(timeRemainingInMinutes, isResting) 
@@ -3754,7 +3433,7 @@ const App: React.FC = () => {
                   </h2>
                 </div>
                 <div className="mt-2.5">
-                  <span className={`inline-block text-[10px] font-black uppercase tracking-widest px-3 py-1.5 rounded-full ${
+                  <span className={`inline-block text-[10px] font-black uppercase tracking-wider sm:tracking-widest px-3 py-1.5 rounded-full ${
                     status === ServiceStatus.WORKING || status === ServiceStatus.BREAK || isTodayFinished
                       ? 'bg-white/15 text-white'
                       : effectiveDarkMode ? 'bg-indigo-500/10 text-indigo-400 border border-indigo-500/20' : 'bg-indigo-50 text-indigo-600 border border-indigo-100'
@@ -3767,7 +3446,7 @@ const App: React.FC = () => {
               {(status !== ServiceStatus.OFF || (todayShift && !isTodayFinished)) && (
                 <button 
                   onClick={handleResetAll}
-                  className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-rose-500/20 hover:bg-rose-500/30 border border-rose-500/40 transition-all text-rose-300 active:scale-95 text-[10px] font-black uppercase tracking-widest shrink-0 shadow-lg shadow-rose-950/20"
+                  className="flex items-center gap-1.5 min-h-[38px] px-3 py-1.5 rounded-xl bg-rose-500/20 hover:bg-rose-500/30 border border-rose-500/40 transition-all text-rose-300 active:scale-95 text-[10px] font-black uppercase tracking-widest shrink-0 shadow-lg shadow-rose-950/20"
                   title="Annuler ou Supprimer la garde actuelle"
                 >
                   <Trash size={12} className="text-rose-400" />
@@ -3775,7 +3454,7 @@ const App: React.FC = () => {
                 </button>
               )}
             </div>
-            <div className="py-6 w-full text-center px-6">
+            <div className="py-5 sm:py-6 w-full text-center px-1 sm:px-6">
               <div className="animate-fadeIn w-full flex flex-col items-center justify-center">
                  <p className="text-[10px] font-black uppercase opacity-75 tracking-widest mb-2">
                    {status === ServiceStatus.BREAK 
@@ -3791,7 +3470,7 @@ const App: React.FC = () => {
                  <h1 
                    className={`font-black tabular-nums tracking-tighter leading-none drop-shadow-2xl ${isBreakFinished ? 'text-rose-500 animate-blink-red py-4' : ''}`}
                    style={{ 
-                     fontSize: isBreakFinished ? '3.5rem' : 'clamp(3rem, 16vw, 6.5rem)',
+                     fontSize: isBreakFinished ? 'clamp(2rem, 9vw, 3.5rem)' : 'clamp(2.25rem, 11vw, 5.5rem)',
                      whiteSpace: 'nowrap',
                      display: 'block',
                      width: '100%',
@@ -3813,7 +3492,7 @@ const App: React.FC = () => {
                        </span>
                      ) : (
                        <span>
-                         Fin prévue à {breakEndTimeActual ? breakEndTimeActual.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }) : '--:--'}
+                         Fin prévue à {breakEndTimeActual ? formatTimeHHMM(breakEndTimeActual) : '--:--'}
                        </span>
                      )}
                    </p>
@@ -3865,26 +3544,68 @@ const App: React.FC = () => {
                     const plannedVehicle = todayShift?.vehicle || 'ASSU';
                     handleStartService(plannedVehicle, new Date());
                   }} 
-                  className="w-full py-6 rounded-[28px] bg-emerald-600 hover:bg-emerald-700 text-white shadow-2xl font-black text-xl active:scale-95 transition-all flex items-center justify-center gap-3 border border-emerald-400/50"
+                  className="w-full py-4 sm:py-6 rounded-[24px] sm:rounded-[28px] bg-emerald-600 hover:bg-emerald-700 text-white shadow-2xl font-black text-lg sm:text-xl active:scale-95 transition-all flex items-center justify-center gap-3 border border-emerald-400/50"
                 >
-                  <Play size={24} fill="currentColor" />
+                  <Play size={22} fill="currentColor" className="sm:w-6 sm:h-6" />
                   <span>Débuter la journée</span>
                 </button>
               ) : (
                 <button 
                   onClick={handleEndShift} 
-                  className="w-full py-6 rounded-[28px] bg-gradient-to-r from-orange-500 to-rose-600 hover:from-orange-600 hover:to-rose-700 text-white shadow-2xl font-black text-xl active:scale-95 transition-all flex items-center justify-center gap-3 border border-orange-400/50 animate-pulse-subtle"
+                  className="w-full py-4 sm:py-6 rounded-[24px] sm:rounded-[28px] bg-gradient-to-r from-orange-500 to-rose-600 hover:from-orange-600 hover:to-rose-700 text-white shadow-2xl font-black text-lg sm:text-xl active:scale-95 transition-all flex items-center justify-center gap-3 border border-orange-400/50 animate-pulse-subtle"
                 >
-                  <LogOut size={24} />
+                  <LogOut size={22} className="sm:w-6 sm:h-6" />
                   <span>Finir la journée</span>
                 </button>
               )}
             </div>
           </div>
 
+          {/* COMPTEURS DE SOLDES (placé en bas sur mobile, sous la carte principale sur grand écran) */}
+          <div className={`${bentoCardBase} order-5 lg:order-none w-full p-5 sm:p-6`}>
+            <div className="flex justify-between items-center mb-5 sm:mb-6">
+              <div className="flex items-center gap-3">
+                <div className="p-2.5 rounded-xl bg-emerald-500/10 text-emerald-500">
+                  <Calendar size={18} />
+                </div>
+                <h3 className="text-[10px] font-black text-slate-400 uppercase tracking-[0.2em]">Solde Congés Payés</h3>
+              </div>
+              <button onClick={() => setActiveTab('profile')} className="text-[9px] font-black text-indigo-400 uppercase tracking-widest min-h-[32px] px-2">Ajuster</button>
+            </div>
+            
+            <div className="space-y-3">
+              <div className="flex justify-between items-end">
+                <span className="text-[10px] font-black text-slate-400 uppercase tracking-widest">Congés (CP)</span>
+                <div className="flex flex-col items-end">
+                  <span className="text-sm font-black text-emerald-500 tabular-nums">
+                    {leaveBalances.cp.toLocaleString('fr-FR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} j
+                  </span>
+                  {seniorityInfo.extraDaysCP > 0 && (
+                    <span className="text-[8px] font-bold text-amber-500 uppercase tracking-tighter" title="Attribué uniquement à la date anniversaire du contrat de travail">
+                      incl. +{seniorityInfo.extraDaysCP}j ancienneté (annuel)
+                    </span>
+                  )}
+                </div>
+              </div>
+              <div className="h-2 w-full bg-slate-800 rounded-full overflow-hidden">
+                <div 
+                  className="h-full bg-emerald-500 transition-all duration-1000" 
+                  style={{ width: '100%' }} 
+                />
+              </div>
+              {lastCpAccrualDate && (
+                <div className="flex justify-start">
+                  <span className="text-[7px] font-bold text-slate-500 uppercase tracking-widest mt-1 italic">Dernière mise à jour : {lastCpAccrualDate}</span>
+                </div>
+              )}
+            </div>
+          </div>
+          </div>
+
+          <div className="contents lg:flex lg:flex-col lg:col-span-5 lg:gap-5 min-w-0">
           {true && (
           <div 
-             className={`${bentoCardBase} w-full col-span-2 min-h-[160px] flex flex-col group cursor-pointer selection:bg-transparent`}
+             className={`${bentoCardBase} order-2 lg:order-none w-full min-h-[160px] flex flex-col group cursor-pointer selection:bg-transparent`}
              onTouchStart={(e) => {
                 if (workRegime === 'modulation' && periodStats.extraData) {
                    (window as any)._touchStartX = e.touches[0].clientX;
@@ -3925,14 +3646,14 @@ const App: React.FC = () => {
                        </div>
                     </div>
                   ) : (
-                    <div className="flex items-center justify-between animate-fadeIn px-2 w-full relative">
-                       <div className="flex items-center justify-around w-full py-2 whitespace-nowrap">
+                    <div className="flex items-center justify-between animate-fadeIn px-1 sm:px-2 w-full relative">
+                       <div className="flex items-center justify-around gap-2 w-full py-2">
                           {/* Bloc Effectué (Gauche) */}
-                          <div className="flex flex-col items-center select-none">
-                             <div className={`text-3xl font-bold ${effectiveDarkMode ? 'text-white' : 'text-slate-900'} whitespace-nowrap`}>
+                          <div className="flex flex-col items-center select-none min-w-0">
+                             <div className={`text-xl min-[360px]:text-2xl sm:text-3xl font-bold tabular-nums ${effectiveDarkMode ? 'text-white' : 'text-slate-900'} whitespace-nowrap`}>
                                 {periodStats.extraData.performedHours}h {periodStats.extraData.performedMins}m
                              </div>
-                             <span className="text-xs font-bold text-emerald-500 uppercase tracking-wider mt-1">
+                             <span className="text-[10px] sm:text-xs font-bold text-emerald-500 uppercase tracking-wider mt-1">
                                 Effectué
                              </span>
                           </div>
@@ -3941,11 +3662,11 @@ const App: React.FC = () => {
                           <div className={`h-10 w-[1px] ${effectiveDarkMode ? 'bg-slate-800' : 'bg-slate-100'} shrink-0`} />
 
                           {/* Bloc Reste (Droite) */}
-                          <div className="flex flex-col items-center select-none">
-                             <div className={`text-3xl font-bold ${effectiveDarkMode ? 'text-slate-300' : 'text-slate-400'} whitespace-nowrap`}>
+                          <div className="flex flex-col items-center select-none min-w-0">
+                             <div className={`text-xl min-[360px]:text-2xl sm:text-3xl font-bold tabular-nums ${effectiveDarkMode ? 'text-slate-300' : 'text-slate-400'} whitespace-nowrap`}>
                                 {periodStats.extraData.remainingHours}h {periodStats.extraData.remainingMins}m
                              </div>
-                             <span className="text-xs font-bold text-slate-400 uppercase tracking-wider mt-1">
+                             <span className="text-[10px] sm:text-xs font-bold text-slate-400 uppercase tracking-wider mt-1">
                                 Reste
                              </span>
                           </div>
@@ -4071,93 +3792,93 @@ const App: React.FC = () => {
              )}
           </div>
           )}
-          <div className="flex flex-row justify-between items-center w-full max-w-xl mx-auto gap-4">
-             <div className="flex-1 w-1/2">
-                <div className={`${bentoCardBase} w-full p-6 flex flex-col justify-between aspect-square overflow-hidden relative group`}>
-                <AnimatePresence mode="wait">
-                  <motion.div 
-                    key={gainsCarouselIndex}
-                    initial={{ opacity: 0, x: 20 }}
-                    animate={{ opacity: 1, x: 0 }}
-                    exit={{ opacity: 0, x: -20 }}
-                    className="h-full flex flex-col justify-between"
-                    drag="x"
-                    dragConstraints={{ left: 0, right: 0 }}
-                    onDragEnd={(_e, { offset }) => {
-                      const swipe = offset.x;
-                      if (swipe < -50) setGainsCarouselIndex((gainsCarouselIndex + 1) % 3);
-                      else if (swipe > 50) setGainsCarouselIndex((gainsCarouselIndex + 2) % 3);
-                    }}
-                  >
-                     <div className="flex justify-between items-start">
-                       <div className={`p-3 rounded-2xl ${
-                         gainsCarouselStats[gainsCarouselIndex].trend === 'up' ? 'bg-emerald-500/10 text-emerald-500' :
-                         gainsCarouselStats[gainsCarouselIndex].trend === 'down' ? 'bg-rose-500/10 text-rose-500' :
-                         'bg-slate-500/10 text-slate-500'
-                       }`}>
-                         {gainsCarouselStats[gainsCarouselIndex].trend === 'up' ? <ArrowUp size={20} /> :
-                          gainsCarouselStats[gainsCarouselIndex].trend === 'down' ? <ArrowDown size={20} /> :
-                          <Minus size={20} />}
+          <div className="order-3 lg:order-none grid grid-cols-1 min-[340px]:grid-cols-2 w-full gap-3 sm:gap-4">
+              <div className="min-w-0">
+                 <div className={`${bentoCardBase} w-full p-4 sm:p-6 flex flex-col justify-between min-h-[144px] sm:min-h-[168px] overflow-hidden relative group`}>
+                 <AnimatePresence mode="wait">
+                   <motion.div 
+                     key={gainsCarouselIndex}
+                     initial={{ opacity: 0, x: 20 }}
+                     animate={{ opacity: 1, x: 0 }}
+                     exit={{ opacity: 0, x: -20 }}
+                     className="h-full flex flex-col justify-between gap-4"
+                     drag="x"
+                     dragConstraints={{ left: 0, right: 0 }}
+                     onDragEnd={(_e, { offset }) => {
+                       const swipe = offset.x;
+                       if (swipe < -50) setGainsCarouselIndex((gainsCarouselIndex + 1) % 3);
+                       else if (swipe > 50) setGainsCarouselIndex((gainsCarouselIndex + 2) % 3);
+                     }}
+                   >
+                      <div className="flex justify-between items-start">
+                        <div className={`p-2.5 sm:p-3 rounded-2xl ${
+                          gainsCarouselStats[gainsCarouselIndex].trend === 'up' ? 'bg-emerald-500/10 text-emerald-500' :
+                          gainsCarouselStats[gainsCarouselIndex].trend === 'down' ? 'bg-rose-500/10 text-rose-500' :
+                          'bg-slate-500/10 text-slate-500'
+                        }`}>
+                          {gainsCarouselStats[gainsCarouselIndex].trend === 'up' ? <ArrowUp size={18} /> :
+                           gainsCarouselStats[gainsCarouselIndex].trend === 'down' ? <ArrowDown size={18} /> :
+                           <Minus size={18} />}
+                        </div>
+                        <div className="flex gap-1 mt-2">
+                          {[0, 1, 2].map(i => (
+                            <div key={i} className={`w-1 h-1 rounded-full transition-all ${i === gainsCarouselIndex ? 'bg-indigo-500 w-3' : 'bg-slate-300'}`} />
+                          ))}
+                        </div>
+                      </div>
+                      <div className="min-w-0">
+                        <p className="text-[10px] font-black uppercase text-emerald-600 dark:text-emerald-400 tracking-widest mb-1 truncate">
+                          {gainsCarouselStats[gainsCarouselIndex].label}
+                        </p>
+                        <div className="flex items-baseline gap-1 flex-wrap">
+                          <span className="text-2xl sm:text-3xl font-black tracking-tighter tabular-nums text-emerald-600 dark:text-emerald-400">
+                            {gainsCarouselStats[gainsCarouselIndex].value.toLocaleString('fr-FR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                          </span>
+                          <span className="text-sm font-bold text-emerald-600 dark:text-emerald-400">€</span>
+                        </div>
+                      </div>
+                   </motion.div>
+                 </AnimatePresence>
+                 {isGuest && (
+                    <div className="absolute inset-0 bg-slate-900/5 backdrop-blur-[6px] z-10 flex flex-col items-center justify-center p-4 text-center pointer-events-none">
+                       <Lock className="text-indigo-500 mb-1 opacity-60" size={20} />
+                       <p className="text-[10px] font-black uppercase text-indigo-500 tracking-[0.2em] opacity-80 leading-tight">Gains Floutés</p>
+                       <p className="text-[8px] font-bold text-slate-400 uppercase tracking-widest mt-1 opacity-60">Mode Invité Uniquement</p>
+                    </div>
+                 )}
+                 </div>
+              </div>
+              
+              <div className="min-w-0">
+                 <div className={`${bentoCardBase} w-full p-4 sm:p-6 flex flex-col justify-between min-h-[144px] sm:min-h-[168px]`}>
+                    <div className="flex justify-between">
+                       <div className="p-2.5 sm:p-3 rounded-2xl bg-indigo-500/10 text-indigo-500">
+                          <TimerIcon size={18} />
                        </div>
-                       <div className="flex gap-1 mt-2">
-                         {[0, 1, 2].map(i => (
-                           <div key={i} className={`w-1 h-1 rounded-full transition-all ${i === gainsCarouselIndex ? 'bg-indigo-500 w-3' : 'bg-slate-300'}`} />
-                         ))}
-                       </div>
-                     </div>
-                     <div>
-                       <p className="text-[10px] font-black uppercase text-emerald-600 dark:text-emerald-400 tracking-widest mb-1">
-                         {gainsCarouselStats[gainsCarouselIndex].label}
+                       <div className={`w-1.5 h-1.5 rounded-full bg-indigo-500 ${status === ServiceStatus.WORKING ? 'animate-pulse' : ''}`} />
+                    </div>
+                    <div className="min-w-0">
+                       <p className="text-[10px] font-black uppercase text-slate-400 tracking-widest mb-1">
+                          Amplitude
                        </p>
                        <div className="flex items-baseline gap-1">
-                         <span className="text-3xl font-black tracking-tighter text-emerald-600 dark:text-emerald-400">
-                           {gainsCarouselStats[gainsCarouselIndex].value.toLocaleString('fr-FR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-                         </span>
-                         <span className="text-sm font-bold text-emerald-600 dark:text-emerald-400">€</span>
+                          <span className="text-2xl sm:text-3xl font-black tracking-tighter tabular-nums">
+                             {todayStats.amplitude}
+                          </span>
                        </div>
-                     </div>
-                  </motion.div>
-                </AnimatePresence>
-                {isGuest && (
-                   <div className="absolute inset-0 bg-slate-900/5 backdrop-blur-[6px] z-10 flex flex-col items-center justify-center p-4 text-center pointer-events-none">
-                      <Lock className="text-indigo-500 mb-1 opacity-60" size={20} />
-                      <p className="text-[10px] font-black uppercase text-indigo-500 tracking-[0.2em] opacity-80 leading-tight">Gains Floutés</p>
-                      <p className="text-[8px] font-bold text-slate-400 uppercase tracking-widest mt-1 opacity-60">Mode Invité Uniquement</p>
-                   </div>
-                )}
-                </div>
-             </div>
-             
-             <div className="flex-1 w-1/2">
-                <div className={`${bentoCardBase} w-full p-6 flex flex-col justify-between aspect-square`}>
-                   <div className="flex justify-between">
-                      <div className="p-3 rounded-2xl bg-indigo-500/10 text-indigo-500">
-                         <TimerIcon size={20} />
-                      </div>
-                      <div className={`w-1.5 h-1.5 rounded-full bg-indigo-500 ${status === ServiceStatus.WORKING ? 'animate-pulse' : ''}`} />
-                   </div>
-                   <div>
-                      <p className="text-[10px] font-black uppercase text-slate-400 tracking-widest mb-1">
-                         Amplitude
-                      </p>
-                      <div className="flex items-baseline gap-1">
-                         <span className="text-3xl font-black tracking-tighter">
-                            {todayStats.amplitude}
-                         </span>
-                      </div>
-                   </div>
-                </div>
-             </div>
-          </div>
+                    </div>
+                 </div>
+              </div>
+           </div>
           
 
           {primaryRole !== 'taxi' && (
             <motion.div 
-              className={`${bentoCardBase} w-full col-span-2 p-6 animate-slideUp overflow-hidden cursor-grab active:cursor-grabbing select-none`}
+              className={`${bentoCardBase} order-4 lg:order-none w-full p-5 sm:p-6 animate-slideUp overflow-hidden cursor-grab active:cursor-grabbing select-none`}
               drag="x"
               dragConstraints={{ left: 0, right: 0 }}
               dragElastic={0.2}
-              onDragEnd={(event, info) => {
+              onDragEnd={(_event, info) => {
                 const swipeThreshold = 50;
                 if (info.offset.x < -swipeThreshold) {
                   setVehicleStatMode('hours');
@@ -4166,16 +3887,16 @@ const App: React.FC = () => {
                 }
               }}
             >
-              <div className="flex justify-between items-center mb-6">
-                <div className="flex items-center gap-3">
-                  <div className="p-2.5 rounded-xl bg-slate-500/5 text-slate-400">
+              <div className="flex justify-between items-center gap-2 mb-5 sm:mb-6">
+                <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
+                  <div className="p-2.5 rounded-xl bg-slate-500/5 text-slate-400 shrink-0">
                     <Car size={18} />
                   </div>
-                  <h3 className="text-[10px] font-black text-slate-400 uppercase tracking-[0.2em]">Répartition Véhicules</h3>
+                  <h3 className="text-[10px] font-black text-slate-400 uppercase tracking-[0.16em] sm:tracking-[0.2em] truncate">Répartition Véhicules</h3>
                 </div>
                 
                 {/* Visual Mode Selector Pills */}
-                <div className={`p-0.5 rounded-full flex gap-0.5 ${effectiveDarkMode ? 'bg-slate-950/60' : 'bg-slate-100'}`}>
+                <div className={`p-0.5 rounded-full flex gap-0.5 shrink-0 ${effectiveDarkMode ? 'bg-slate-950/60' : 'bg-slate-100'}`}>
                   <button 
                     onClick={(e) => {
                       e.stopPropagation();
@@ -4197,8 +3918,8 @@ const App: React.FC = () => {
                 </div>
               </div>
 
-              <div className="flex items-center gap-10">
-                <div className="relative w-28 h-28 flex-shrink-0">
+              <div className="flex flex-col min-[380px]:flex-row items-center gap-5 sm:gap-8">
+                <div className="relative w-24 h-24 sm:w-28 sm:h-28 flex-shrink-0">
                   <div className="w-full h-full rounded-full transition-all duration-1000 shadow-xl" style={{ background: vehicleDistribution.gradient }} />
                   <div className={`absolute inset-3 rounded-full flex items-center justify-center ${effectiveDarkMode ? 'bg-slate-900 shadow-inner shadow-black/60' : 'bg-white shadow-inner shadow-slate-200'}`}>
                     <AnimatePresence mode="wait">
@@ -4227,7 +3948,7 @@ const App: React.FC = () => {
                   </div>
                 </div>
 
-                <div className="flex-1 space-y-4">
+                <div className="w-full min-w-0 flex-1 space-y-4">
                   <AnimatePresence mode="wait">
                     <motion.div
                       key={vehicleStatMode}
@@ -4303,82 +4024,39 @@ const App: React.FC = () => {
             </motion.div>
           )}
 
-          {/* COMPTEURS DE SOLDES */}
-          <div className={`${bentoCardBase} w-full col-span-2 p-6`}>
-            <div className="flex justify-between items-center mb-6">
-              <div className="flex items-center gap-3">
-                <div className="p-2.5 rounded-xl bg-emerald-500/10 text-emerald-500">
-                  <Calendar size={18} />
-                </div>
-                <h3 className="text-[10px] font-black text-slate-400 uppercase tracking-[0.2em]">Solde Congés Payés</h3>
-              </div>
-              <button onClick={() => setActiveTab('profile')} className="text-[9px] font-black text-indigo-400 uppercase tracking-widest">Ajuster</button>
-            </div>
-            
-            <div className="space-y-3">
-              <div className="flex justify-between items-end">
-                <span className="text-[10px] font-black text-slate-400 uppercase tracking-widest">Congés (CP)</span>
-                <div className="flex flex-col items-end">
-                  <span className="text-sm font-black text-emerald-500">
-                    {leaveBalances.cp.toLocaleString('fr-FR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} j
-                  </span>
-                  {seniorityInfo.extraDaysCP > 0 && (
-                    <span className="text-[8px] font-bold text-amber-500 uppercase tracking-tighter" title="Attribué uniquement à la date anniversaire du contrat de travail">
-                      incl. +{seniorityInfo.extraDaysCP}j ancienneté (annuel)
-                    </span>
-                  )}
-                </div>
-              </div>
-              <div className="h-2 w-full bg-slate-800 rounded-full overflow-hidden">
-                <div 
-                  className="h-full bg-emerald-500 transition-all duration-1000" 
-                  style={{ width: '100%' }} 
-                />
-              </div>
-              {lastCpAccrualDate && (
-                <div className="flex justify-start">
-                  <span className="text-[7px] font-bold text-slate-500 uppercase tracking-widest mt-1 italic">Dernière mise à jour : {lastCpAccrualDate}</span>
-                </div>
-              )}
-            </div>
+          {/* COMPTEURS DE SOLDES déplacé dans la colonne principale */}
           </div>
-
         </div>
 
         {showBreakModal && (
           <div className="fixed inset-0 z-[300] flex items-end sm:items-center justify-center p-0 sm:p-6 animate-fadeIn">
             <div className="absolute inset-0 bg-slate-950/90 backdrop-blur-2xl" onClick={() => setShowBreakModal(false)} />
-            <div className={`relative w-full max-w-sm rounded-t-[32px] sm:rounded-[48px] max-h-[85vh] overflow-y-auto p-6 pb-24 shadow-2xl animate-popIn border ${effectiveDarkMode ? 'bg-slate-900 border-white/10 text-white' : 'bg-white border-slate-100 text-slate-900'}`}>
-              <div className="flex justify-between items-center mb-10">
-                <div className="flex items-center gap-4">
-                  <div className={`p-4 rounded-[22px] shadow-lg ${breakType === 'meal' ? 'bg-emerald-500 text-white' : 'bg-amber-500 text-white'}`}>
-                    {breakType === 'meal' ? <Utensils size={28} /> : <Coffee size={28} />}
+            <div className={`relative w-full max-w-md rounded-t-[32px] sm:rounded-[48px] max-h-[90dvh] overflow-y-auto p-5 sm:p-8 pb-20 sm:pb-10 shadow-2xl animate-popIn border ${effectiveDarkMode ? 'bg-slate-900 border-white/10 text-white' : 'bg-white border-slate-100 text-slate-900'}`}>
+              <div className="flex justify-between items-center mb-6 sm:mb-10 gap-3">
+                <div className="flex items-center gap-3 sm:gap-4 min-w-0">
+                  <div className={`p-3 sm:p-4 rounded-[20px] sm:rounded-[22px] shadow-lg shrink-0 ${breakType === 'meal' ? 'bg-emerald-500 text-white' : 'bg-amber-500 text-white'}`}>
+                    {breakType === 'meal' ? <Utensils size={24} className="sm:w-7 sm:h-7" /> : <Coffee size={24} className="sm:w-7 sm:h-7" />}
                   </div>
-                  <h3 className="text-3xl font-black tracking-tighter">
+                  <h3 className="text-2xl sm:text-3xl font-black tracking-tighter truncate">
                     {breakType === 'meal' ? 'Pause Repas' : 'Pause Café'}
                   </h3>
                 </div>
-                <button onClick={() => setShowBreakModal(false)} className={`p-4 rounded-2xl transition-all ${effectiveDarkMode ? 'bg-slate-500/10 hover:bg-slate-500/20' : 'bg-slate-100 hover:bg-slate-200'}`}>
-                  <X size={22} />
+                <button onClick={() => setShowBreakModal(false)} className={`p-3 sm:p-4 rounded-2xl shrink-0 transition-all ${effectiveDarkMode ? 'bg-slate-500/10 hover:bg-slate-500/20' : 'bg-slate-100 hover:bg-slate-200'}`}>
+                  <X size={20} />
                 </button>
               </div>
 
               <div className="space-y-8">
                 <div className="space-y-3">
                   <label className="text-[10px] font-black text-indigo-500 uppercase tracking-[0.2em] block px-1">Début de pause</label>
-                  <div className="relative group">
-                    <input 
-                      type="time" 
-                      className={`w-full p-5 rounded-[22px] border-2 font-black text-xl outline-none focus:border-indigo-500 transition-all appearance-none cursor-pointer ${
-                        effectiveDarkMode 
-                          ? 'bg-slate-800 border-white/5 text-white' 
-                          : 'bg-slate-100 border-slate-200 text-slate-900 focus:bg-white'
-                      }`}
-                      value={breakStartTime} 
-                      onChange={(e) => setBreakStartTime(e.target.value)} 
-                    />
-                    <ChevronDown className="absolute right-5 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none" size={20} />
-                  </div>
+                  <QuickTimePicker
+                    darkMode={effectiveDarkMode}
+                    label={breakType === 'meal' ? 'Début pause repas' : 'Début pause café'}
+                    presetKind="break"
+                    accentColor={breakType === 'meal' ? 'emerald' : 'amber'}
+                    value={breakStartTime}
+                    onChange={(val) => setBreakStartTime(val)}
+                  />
                 </div>
 
                 <div className="space-y-4">
@@ -4437,7 +4115,7 @@ const App: React.FC = () => {
                             ⏱️ Fin de pause prévue :
                           </span>
                           <span className="text-sm font-black tracking-tight">
-                            {projectedEnd.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })}
+                            {formatTimeHHMM(projectedEnd)}
                           </span>
                         </div>
                       );
@@ -4779,7 +4457,7 @@ const App: React.FC = () => {
           }} 
         />
       ) : (
-        <div className={`min-h-screen w-full overflow-x-hidden transition-colors duration-500 font-sans pb-28 flex flex-col relative ${effectiveDarkMode ? 'bg-slate-950 text-slate-100' : 'bg-gradient-to-br from-[#FDFBFB] to-[#EBEDEE] text-slate-900'}`}>
+        <div className={`min-h-dvh w-full overflow-x-hidden transition-colors duration-500 font-sans pb-28 sm:pb-32 flex flex-col relative ${effectiveDarkMode ? 'bg-slate-950 text-slate-100' : 'bg-gradient-to-br from-[#FDFBFB] to-[#EBEDEE] text-slate-900'}`}>
         <AnimatePresence mode="wait">
           <motion.div
             key="main-app"
@@ -4813,21 +4491,6 @@ const App: React.FC = () => {
               }
               .animate-pulse-subtle { animation: pulse-subtle 2.5s ease-in-out infinite; }
             `}</style>
-            <div className="fixed top-0 left-0 right-0 z-[200] pointer-events-none">
-              <div className="flex flex-col gap-3 w-full max-w-md mx-auto px-6 pt-6">
-                {notifications.map(notify => (
-                  <PushNotification 
-                    key={notify.id} 
-                    notification={notify} 
-                    darkMode={effectiveDarkMode} 
-                    onClose={(id) => setNotifications(prev => prev.filter(n => n.id !== id))}
-                    onAction={(action) => {
-                    }}
-                  />
-                ))}
-              </div>
-            </div>
-            
             {showDailyRecap && lastFinishedShift && (
               <DailyRecap 
                 shift={lastFinishedShift}
@@ -4842,128 +4505,76 @@ const App: React.FC = () => {
               />
             )}
 
-            {(() => {
-              const unreadCount = notifications.filter(n => !n.read).length;
-              return (
-                <header className={`sticky top-0 z-40 backdrop-blur-md px-6 pt-12 pb-6 transition-all bg-transparent border-none`}>
-                  <div className="flex justify-between items-center">
-                    <div className="flex items-center gap-4">
-                      {profileImage && (
-                        <div className="w-12 h-12 rounded-2xl overflow-hidden border-2 border-indigo-500/20 shadow-lg" onClick={() => setActiveTab('profile')}>
-                          <img src={profileImage} alt="Profile" className="w-full h-full object-cover" referrerPolicy="no-referrer" />
-                        </div>
-                      )}
-                      <div>
-                        <h1 className="text-2xl font-black tracking-tight">
-                          Bonjour, {userName.split(' ')[0] || "Ami"}{" "}
-                          <motion.span
-                            style={{ display: 'inline-block', originX: 0.7, originY: 0.7 }}
-                            animate={{ rotate: [0, 14, -8, 14, -4, 10, 0] }}
-                            transition={{
-                              duration: 2.5,
-                              repeat: Infinity,
-                              repeatDelay: 1,
-                              ease: "easeInOut"
-                            }}
-                          >
-                            👋
-                          </motion.span>
-                        </h1>
-                        <div className="flex items-center gap-2 flex-wrap">
-                          <Logo size={24} className="-rotate-3" />
-                          <p className="text-slate-400 text-[10px] font-black uppercase tracking-[0.25em]">
-                            {companyName || "AmbuFlow"}
-                          </p>
-                          {isQuotaExceeded && (
-                            <span className="bg-amber-500/10 text-amber-500 border border-amber-500/20 text-[7px] font-black uppercase tracking-widest px-1.5 py-0.5 rounded-full flex items-center gap-1 animate-pulse">
-                              <span className="w-1 h-1 bg-amber-500 rounded-full" /> Sauvegarde Locale (Quota Cloud)
-                            </span>
-                          )}
-                        </div>
-                      </div>
+            <header className="sticky top-0 z-40 backdrop-blur-md w-full px-3 sm:px-6 lg:px-8 pt-5 sm:pt-9 pb-3 sm:pb-5 transition-all bg-transparent border-none">
+              <div className="w-full max-w-7xl mx-auto flex justify-between items-center gap-3">
+                <div className="flex items-center gap-3 sm:gap-4 min-w-0">
+                  {profileImage && (
+                    <div className="w-10 h-10 sm:w-12 sm:h-12 rounded-2xl overflow-hidden border-2 border-indigo-500/20 shadow-lg shrink-0 cursor-pointer" onClick={() => setActiveTab('profile')}>
+                      <img src={profileImage} alt="Profile" className="w-full h-full object-cover" referrerPolicy="no-referrer" />
                     </div>
-                    <div className="flex items-center gap-2">
-                      {/* Bouton de bascule manuel du thème (Sombre / Clair) */}
-                      <button
-                        type="button"
-                        onClick={handleToggleTheme}
-                        aria-label={effectiveDarkMode ? "Passer en thème clair" : "Passer en thème sombre"}
-                        title={effectiveDarkMode ? "Activer le thème clair" : "Activer le thème sombre"}
-                        className={`p-3 rounded-full relative border backdrop-blur-md cursor-pointer group hover:scale-105 active:scale-95 transition-all shadow-sm flex items-center justify-center ${
-                          effectiveDarkMode 
-                            ? 'bg-slate-800/50 border-white/10 text-amber-400 hover:bg-slate-800/80 hover:border-amber-400/30' 
-                            : 'bg-white/70 border-slate-200/80 text-indigo-600 hover:bg-white hover:border-indigo-300 shadow-slate-200/50'
-                        }`}
-                      >
-                        <motion.div
-                          key={effectiveDarkMode ? 'dark-icon' : 'light-icon'}
-                          initial={{ scale: 0.6, rotate: -60, opacity: 0 }}
-                          animate={{ scale: 1, rotate: 0, opacity: 1 }}
-                          exit={{ scale: 0.6, rotate: 60, opacity: 0 }}
-                          transition={{ duration: 0.2 }}
-                        >
-                          {effectiveDarkMode ? (
-                            <Sun size={24} className="text-amber-400 drop-shadow-[0_0_8px_rgba(251,191,36,0.5)]" />
-                          ) : (
-                            <Moon size={24} className="text-indigo-600 drop-shadow-[0_0_8px_rgba(79,70,229,0.3)]" />
-                          )}
-                        </motion.div>
-                      </button>
-
-                      {/* Cloche de notifications */}
-                      <div 
-                        onClick={() => {
-                          setShowNotificationPanel(true);
-                          setNotifications(prev => prev.map(n => ({ ...n, read: true })));
+                  )}
+                  <div className="min-w-0">
+                    <h1 className="text-xl sm:text-2xl font-black tracking-tight truncate">
+                      Bonjour, {userName.split(' ')[0] || "Ami"}{" "}
+                      <motion.span
+                        style={{ display: 'inline-block', originX: 0.7, originY: 0.7 }}
+                        animate={{ rotate: [0, 14, -8, 14, -4, 10, 0] }}
+                        transition={{
+                          duration: 2.5,
+                          repeat: Infinity,
+                          repeatDelay: 1,
+                          ease: "easeInOut"
                         }}
-                        className={`p-3 rounded-full relative border backdrop-blur-md cursor-pointer group hover:scale-105 active:scale-95 transition-all shadow-sm ${
-                          effectiveDarkMode 
-                            ? 'bg-slate-800/50 border-white/10' 
-                            : 'bg-white/60 border-white/40'
-                        }`}
                       >
-                        <motion.div
-                          animate={unreadCount > 0 ? {
-                            rotate: [0, -10, 10, -10, 10, 0],
-                          } : {}}
-                          transition={unreadCount > 0 ? {
-                            duration: 0.5,
-                            repeat: Infinity,
-                            repeatDelay: 2
-                          } : {}}
-                        >
-                          <Bell size={24} className={unreadCount > 0 ? 'text-indigo-500' : effectiveDarkMode ? 'text-slate-400' : 'text-slate-600'} />
-                        </motion.div>
-                        {unreadCount > 0 && (
-                          <div className="absolute top-2 right-2 w-2.5 h-2.5 bg-rose-500 rounded-full border-2 border-white dark:border-slate-900 shadow-lg" />
-                        )}
-                      </div>
+                        👋
+                      </motion.span>
+                    </h1>
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <Logo size={20} className="-rotate-3 shrink-0 sm:w-6 sm:h-6" />
+                      <p className="text-slate-400 text-[10px] font-black uppercase tracking-[0.2em] sm:tracking-[0.25em] truncate">
+                        {companyName || "AmbuFlow"}
+                      </p>
+                      {isQuotaExceeded && (
+                        <span className="bg-amber-500/10 text-amber-500 border border-amber-500/20 text-[7px] font-black uppercase tracking-widest px-1.5 py-0.5 rounded-full flex items-center gap-1 animate-pulse">
+                          <span className="w-1 h-1 bg-amber-500 rounded-full" /> Sauvegarde Locale (Quota Cloud)
+                        </span>
+                      )}
                     </div>
                   </div>
-                </header>
-              );
-            })()}
-            <AnimatePresence>
-              {showNotificationPanel && (
-                <NotificationHistory 
-                  notifications={notifications}
-                  onClose={() => setShowNotificationPanel(false)}
-                  onClear={() => {
-                    setNotifications([]);
-                    setShowNotificationPanel(false);
-                  }}
-                  onRead={(id) => {
-                    if (id === 'all') {
-                      setNotifications(prev => prev.map(n => ({ ...n, read: true })));
-                    } else {
-                      setNotifications(prev => prev.map(n => n.id === id ? { ...n, read: true } : n));
-                    }
-                  }}
-                  darkMode={effectiveDarkMode}
-                />
-              )}
-            </AnimatePresence>
-            <main className={`flex-1 w-full mx-auto flex flex-col border-none shadow-none focus:outline-none ${activeTab === 'home' ? 'max-w-7xl px-4 sm:px-6' : 'max-w-2xl px-4 sm:px-6'}`}>
+                </div>
+                <div className="flex items-center gap-2 shrink-0">
+                  {/* Bouton de bascule manuel du thème (Sombre / Clair) */}
+                  <button
+                    type="button"
+                    onClick={handleToggleTheme}
+                    aria-label={effectiveDarkMode ? "Passer en thème clair" : "Passer en thème sombre"}
+                    title={effectiveDarkMode ? "Activer le thème clair" : "Activer le thème sombre"}
+                    className={`min-w-[44px] min-h-[44px] p-2.5 sm:p-3 rounded-full relative border backdrop-blur-md cursor-pointer group hover:scale-105 active:scale-95 transition-all shadow-sm flex items-center justify-center ${
+                      effectiveDarkMode 
+                        ? 'bg-slate-800/50 border-white/10 text-amber-400 hover:bg-slate-800/80 hover:border-amber-400/30' 
+                        : 'bg-white/70 border-slate-200/80 text-indigo-600 hover:bg-white hover:border-indigo-300 shadow-slate-200/50'
+                    }`}
+                  >
+                    <AnimatePresence mode="wait" initial={false}>
+                      <motion.div
+                        key={effectiveDarkMode ? 'dark-icon' : 'light-icon'}
+                        initial={{ scale: 0.6, rotate: -60, opacity: 0 }}
+                        animate={{ scale: 1, rotate: 0, opacity: 1 }}
+                        exit={{ scale: 0.6, rotate: 60, opacity: 0 }}
+                        transition={{ duration: 0.2 }}
+                      >
+                        {effectiveDarkMode ? (
+                          <Sun size={22} className="sm:w-6 sm:h-6 text-amber-400 drop-shadow-[0_0_8px_rgba(251,191,36,0.5)]" />
+                        ) : (
+                          <Moon size={22} className="sm:w-6 sm:h-6 text-indigo-600 drop-shadow-[0_0_8px_rgba(79,70,229,0.3)]" />
+                        )}
+                      </motion.div>
+                    </AnimatePresence>
+                  </button>
+                </div>
+              </div>
+            </header>
+            <main className="flex-1 w-full max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 flex flex-col border-none shadow-none focus:outline-none">
               {activeTab === 'home' && renderHome()}
               {activeTab === 'planning' && <PlanningTab darkMode={effectiveDarkMode} status={status} setStatus={setStatus} onAutoStartService={handleAutoStartService} onEndServiceSilently={stopServiceSilently} appCurrentTime={currentTime} shifts={shifts} setShifts={setShifts} weekendDays={weekendDays} setWeekendDays={setWeekendDays} activeShiftId={activeShiftId} setActiveShiftId={setActiveShiftId} availableVehicles={availableVehicles} hourlyRate={parseFloat(effectiveHourlyRate) || 0} setActiveTab={setActiveTab} workRegime={workRegime} cpCalculationMode={cpCalculationMode as '25' | '30'} modulationWeeks={modulationWeeks} modulationStartDate={modulationStartDate} contractStartDate={contractStartDate} leaveBalances={leaveBalances} initialCpBalance={initialCpBalance} setInitialCpBalance={setInitialCpBalance} primaryRole={primaryRole} userName={userName} companyName={companyName} userEmail={user?.email} monthlyReports={monthlyReports} onReportArchived={handleArchiveReport} onMarkReportSent={handleMarkReportSent} onMarkReportFailed={handleMarkReportFailed} onClearAllShifts={clearAllShifts} onDeleteShift={deleteShift} />}
               {activeTab === 'paie' && <PaieTab 
@@ -5045,8 +4656,6 @@ const App: React.FC = () => {
                 setWeeklyContractHours={setWeeklyContractHours}
                 payRateMode={payRateMode}
                 setPayRateMode={setPayRateMode}
-                pushEnabled={pushEnabled}
-                setPushEnabled={setPushEnabled}
                 autoGeo={autoGeo}
                 setAutoGeo={setAutoGeo}
                 roles={roles}
@@ -5077,7 +4686,7 @@ const App: React.FC = () => {
         {/* MODAL RE-AUTHENTIFICATION NÉCESSAIRE */}
         <AnimatePresence>
           {showReauthModal && (
-            <div className="fixed inset-0 z-[200] flex items-center justify-center p-6">
+            <div className="fixed inset-0 z-[200] flex items-center justify-center p-4 sm:p-6">
               <motion.div 
                 initial={{ opacity: 0 }}
                 animate={{ opacity: 1 }}
@@ -5089,7 +4698,7 @@ const App: React.FC = () => {
                 initial={{ scale: 0.9, opacity: 0, y: 20 }}
                 animate={{ scale: 1, opacity: 1, y: 0 }}
                 exit={{ scale: 0.9, opacity: 0, y: 20 }}
-                className={`relative w-full max-w-sm p-8 rounded-[40px] border ${effectiveDarkMode ? 'bg-slate-900 border-white/10' : 'bg-white border-slate-200'} shadow-2xl`}
+                className={`relative w-full max-w-md max-h-[90dvh] overflow-y-auto no-scrollbar p-5 sm:p-8 rounded-[32px] sm:rounded-[40px] border ${effectiveDarkMode ? 'bg-slate-900 border-white/10' : 'bg-white border-slate-200'} shadow-2xl`}
               >
                 <div className="w-16 h-16 rounded-3xl bg-amber-500/10 flex items-center justify-center text-amber-500 mb-6 mx-auto">
                   {isHardDeleting ? <Loader2 className="animate-spin" size={32} /> : <ShieldAlert size={32} />}
@@ -5125,8 +4734,6 @@ const App: React.FC = () => {
                   <button 
                     disabled={isHardDeleting}
                     onClick={() => {
-                      // For email users, we just tell them to logout and login again as it's simpler than building a full password modal
-                      addNotification("Action requise", "Veuillez vous déconnecter et vous reconnecter avec votre email/mot de passe avant de supprimer votre compte.", "info");
                       setShowReauthModal(false);
                     }}
                     className="w-full py-5 border border-slate-700 text-slate-400 font-black rounded-2xl uppercase tracking-[0.2em] text-[10px] hover:bg-slate-500/5 transition-all"
@@ -5150,7 +4757,7 @@ const App: React.FC = () => {
         {/* MODAL ERREUR SUPPRESSION */}
         <AnimatePresence>
           {deleteError && (
-            <div className="fixed inset-0 z-[201] flex items-center justify-center p-6">
+            <div className="fixed inset-0 z-[201] flex items-center justify-center p-4 sm:p-6">
               <motion.div 
                 initial={{ opacity: 0 }}
                 animate={{ opacity: 1 }}
@@ -5162,7 +4769,7 @@ const App: React.FC = () => {
                 initial={{ scale: 0.9, opacity: 0, y: 20 }}
                 animate={{ scale: 1, opacity: 1, y: 0 }}
                 exit={{ scale: 0.9, opacity: 0, y: 20 }}
-                className={`relative w-full max-w-sm p-8 rounded-[40px] border ${effectiveDarkMode ? 'bg-slate-900 border-rose-500/30' : 'bg-white border-rose-100'} shadow-2xl`}
+                className={`relative w-full max-w-md max-h-[90dvh] overflow-y-auto no-scrollbar p-5 sm:p-8 rounded-[32px] sm:rounded-[40px] border ${effectiveDarkMode ? 'bg-slate-900 border-rose-500/30' : 'bg-white border-rose-100'} shadow-2xl`}
               >
                 <div className="w-16 h-16 rounded-3xl bg-rose-500/10 flex items-center justify-center text-rose-500 mb-6 mx-auto">
                   <AlertTriangle size={32} />

@@ -65,31 +65,33 @@ export const PdfViewerModal: React.FC<PdfViewerModalProps> = ({
     window.print();
   };
 
-  if (!isOpen || !report) return null;
-
   const isSent = record?.emailStatus === 'sent';
 
   return (
     <AnimatePresence>
-      <div className="fixed inset-0 z-[80] flex items-center justify-center p-2 sm:p-5">
+      {isOpen && report && (
         <motion.div
+          key="pdf-viewer-overlay"
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
           exit={{ opacity: 0 }}
-          onClick={onClose}
-          className="absolute inset-0 bg-slate-950/70 backdrop-blur-sm"
-        />
-
-        <motion.div
-          initial={{ opacity: 0, scale: 0.97, y: 12 }}
-          animate={{ opacity: 1, scale: 1, y: 0 }}
-          exit={{ opacity: 0, scale: 0.97, y: 12 }}
-          className={`relative w-full max-w-5xl h-[90vh] rounded-[28px] border shadow-2xl flex flex-col overflow-hidden ${
-            darkMode
-              ? 'bg-slate-900 border-white/10 text-white'
-              : 'bg-white border-slate-200 text-slate-900'
-          }`}
+          className="fixed inset-0 z-[80] flex items-center justify-center p-2 sm:p-5"
         >
+          <div
+            onClick={onClose}
+            className="absolute inset-0 bg-slate-950/70 backdrop-blur-sm"
+          />
+
+          <motion.div
+            initial={{ opacity: 0, scale: 0.97, y: 12 }}
+            animate={{ opacity: 1, scale: 1, y: 0 }}
+            exit={{ opacity: 0, scale: 0.97, y: 12 }}
+            className={`relative w-full max-w-5xl h-[90vh] rounded-[28px] border shadow-2xl flex flex-col overflow-hidden ${
+              darkMode
+                ? 'bg-slate-900 border-white/10 text-white'
+                : 'bg-white border-slate-200 text-slate-900'
+            }`}
+          >
           {/* Top Header */}
           <div
             className={`px-4 sm:px-6 py-3.5 border-b flex flex-wrap items-center justify-between gap-3 shrink-0 ${
@@ -355,8 +357,9 @@ export const PdfViewerModal: React.FC<PdfViewerModalProps> = ({
               </div>
             )}
           </div>
+          </motion.div>
         </motion.div>
-      </div>
+      )}
     </AnimatePresence>
   );
 };
