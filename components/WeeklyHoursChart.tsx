@@ -441,7 +441,7 @@ export const WeeklyHoursChart: React.FC<WeeklyHoursChartProps> = ({
       {/* Conteneur graphique Recharts */}
       <div className="relative h-[180px] sm:h-[210px] w-full min-w-0">
         {isVehicleMode ? (
-          <ResponsiveContainer width="100%" height="100%">
+          <ResponsiveContainer width="100%" height="100%" minWidth={0}>
             <BarChart
               data={vehicleChartData}
               margin={{ top: 8, right: 4, left: -20, bottom: 0 }}
@@ -484,7 +484,7 @@ export const WeeklyHoursChart: React.FC<WeeklyHoursChartProps> = ({
             </BarChart>
           </ResponsiveContainer>
         ) : (
-          <ResponsiveContainer width="100%" height="100%">
+          <ResponsiveContainer width="100%" height="100%" minWidth={0}>
             <BarChart
               data={dayChartData}
               margin={{ top: 8, right: 4, left: -20, bottom: 0 }}

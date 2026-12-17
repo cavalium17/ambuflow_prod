@@ -48,7 +48,7 @@ export interface Shift {
   totalMinutes?: number;
 }
 
-export type AppTab = 'home' | 'planning' | 'paie' | 'profile';
+export type AppTab = 'home' | 'planning' | 'charts' | 'paie' | 'profile';
 
 export type UserRole = 'dea' | 'auxiliary' | 'taxi';
 

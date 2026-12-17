@@ -1,6 +1,6 @@
 
 import React from 'react';
-import { Clock, Calendar, Wallet, User, LogOut } from 'lucide-react';
+import { Clock, Calendar, BarChart3, Wallet, User, LogOut } from 'lucide-react';
 import { motion } from 'motion/react';
 import { auth } from '../src/firebaseConfig';
 import { signOut } from 'firebase/auth';
@@ -18,6 +18,7 @@ const Navigation: React.FC<NavigationProps> = ({ activeTab, setActiveTab, darkMo
   const tabs = [
     { id: 'home', icon: Clock, label: 'Board' },
     { id: 'planning', icon: Calendar, label: 'Agenda' },
+    { id: 'charts', icon: BarChart3, label: 'Graphes' },
     { id: 'paie', icon: Wallet, label: 'Revenus', disabled: isGuest },
     { id: 'profile', icon: User, label: 'Profil' },
   ];
@@ -52,7 +53,7 @@ const Navigation: React.FC<NavigationProps> = ({ activeTab, setActiveTab, darkMo
               <button
                 key={tab.id}
                 onClick={() => !isDisabled && setActiveTab(tab.id as AppTab)}
-                className={`relative flex flex-col items-center justify-center min-h-[44px] min-w-[44px] py-1.5 px-2 sm:px-3 transition-all duration-300 outline-none ${
+                className={`relative flex flex-col items-center justify-center min-h-[44px] min-w-[44px] py-1.5 px-1.5 sm:px-3 transition-all duration-300 outline-none ${
                   isDisabled
                     ? 'opacity-20 cursor-not-allowed'
                     : (isActive 
@@ -76,7 +77,7 @@ const Navigation: React.FC<NavigationProps> = ({ activeTab, setActiveTab, darkMo
                   className={`transition-transform duration-300 active:scale-90 sm:w-[22px] sm:h-[22px] ${isActive ? 'scale-110' : 'scale-100'}`}
                 />
                 
-                <span className={`text-[8px] mt-1 font-black uppercase tracking-[0.12em] sm:tracking-[0.15em] transition-all duration-300 ${
+                <span className={`text-[8px] mt-1 font-black uppercase tracking-[0.08em] sm:tracking-[0.14em] whitespace-nowrap transition-all duration-300 ${
                   isActive ? 'opacity-100' : 'opacity-0 scale-75'
                 }`}>
                   {tab.label}

@@ -38,6 +38,7 @@ import { getLocalDateString, isSundayOrHoliday, parseLocalDate, formatTimeHHMM }
 import Logo from './components/Logo';
 import PaieTab from './components/PaieTab';
 import { PlanningTab } from './components/PlanningTab';
+import ChartsTab from './components/ChartsTab';
 import ProfileTab from './components/ProfileTab';
 import Navigation from './components/Navigation';
 import SplashScreen from './components/SplashScreen';
@@ -288,7 +289,13 @@ const App: React.FC = () => {
   const [configLoading, setConfigLoading] = useState(true);
   const [activeTab, setActiveTab] = useState<AppTab>('home');
   const [isGuest, setIsGuest] = useState(() => localStorage.getItem('ambuflow_is_guest') === 'true');
-  const [showSplash, setShowSplash] = useState(false);
+  const [showSplash, setShowSplash] = useState<boolean>(() => {
+    try {
+      return !sessionStorage.getItem('ambuflow_splash_shown');
+    } catch {
+      return false;
+    }
+  });
   const [showLoadingLonger, setShowLoadingLonger] = useState(false);
 
   const [carouselIndex, setCarouselIndex] = useState(0);
@@ -307,13 +314,17 @@ const App: React.FC = () => {
   }, [currentTime]);
 
   const [userStats] = useState<UserStats>(() => {
-    const saved = localStorage.getItem('ambuflow_user_stats');
-    const stats = saved ? JSON.parse(saved) : {};
-    return {
-      lastActiveDay: stats.lastActiveDay,
-      level: Number(stats.level) || 1,
-      xp: Number(stats.xp) || 0
-    };
+    try {
+      const saved = localStorage.getItem('ambuflow_user_stats');
+      const stats = saved ? JSON.parse(saved) : {};
+      return {
+        lastActiveDay: stats.lastActiveDay,
+        level: Number(stats.level) || 1,
+        xp: Number(stats.xp) || 0
+      };
+    } catch {
+      return { level: 1, xp: 0 };
+    }
   });
 
   const [shifts, setShifts] = useState<Shift[]>(() => {
@@ -331,8 +342,12 @@ const App: React.FC = () => {
       }
       return [];
     }
-    const saved = localStorage.getItem('ambuflow_shifts');
-    return saved ? JSON.parse(saved) : [];
+    try {
+      const saved = localStorage.getItem('ambuflow_shifts');
+      return saved ? JSON.parse(saved) : [];
+    } catch {
+      return [];
+    }
   });
 
   // Force one-time clear of of all shifts as requested by the user
@@ -489,8 +504,12 @@ const App: React.FC = () => {
   const [currentShift, setCurrentShift] = useState<Shift | null>(null);
   const [, setBreaks] = useState<any[]>([]);
   const [logs, setLogs] = useState<ActivityLog[]>(() => {
-    const saved = localStorage.getItem('ambuflow_logs');
-    return saved ? JSON.parse(saved) : [];
+    try {
+      const saved = localStorage.getItem('ambuflow_logs');
+      return saved ? JSON.parse(saved) : [];
+    } catch {
+      return [];
+    }
   });
   const [, setSessionStartTime] = useState<Date | null>(null);
   const [scheduledShiftId, setScheduledShiftId] = useState<string | null>(() => {
@@ -836,6 +855,7 @@ const App: React.FC = () => {
       
       if (currentUser) {
         setAuthLoading(true);
+        setConfigLoading(true);
         
         // Clean up previous subscription if it exists
         if (unsubscribeSnapshot) {
@@ -983,10 +1003,12 @@ const App: React.FC = () => {
     } catch {}
     
     // --- AUTH BYPASS FOR DEV Check ---
-    if (!user || (user as any).uid === 'admin') {
-       if (!user) return;
-       // Mock user 'admin' shouldn't sync to real Firestore
-       if ((user as any).uid === 'admin') return;
+    if (!user || (user as any).uid === 'admin' || (user as any).uid === 'local_user') {
+      return;
+    }
+
+    if (configLoading || !auth.currentUser || auth.currentUser.uid !== user.uid) {
+      return;
     }
 
     if ((window as any).firestoreQuotaExceeded) {
@@ -1007,16 +1029,16 @@ const App: React.FC = () => {
     } finally {
       isSavingRef.current = false;
     }
-  }, [user, userName, profileImage, jobTitle, hourlyRate, companyName, companyCity, firstName, lastName, qualifications, entryDate, workRegime, monthlyHours, leaveCalculation, autoGeo, hasDea, hasAux, hasTaxiCard, primaryGraduationDate, deaDate, auxDate, taxiDate, taxiCardExpiryDate, taxiFpcDate, afgsuDate, medicalExpiryDate, contractStartDate, contractType, hoursBase, cpCalculationMode, modulationStartDate, modulationWeeks, initialCpBalance, lastCpAccrualDate, lastSeniorityAccrualYear, lastMonthlyPdfReportMonth, monthlyReports, customHours, weekendDays, followSystemTheme, themeChoice, onboarded, heureEmbauchePrevue, soldeTotalCP, joursCPPrisCycle, roles, primaryRole, weeklyContractHours, overtimeMode, payRateMode, seniorityBonusDisplayMode, supplementaryTaskType, status, activeShiftId, scheduledShiftId, nextAutoStart, shifts, logs, breakStartDateTime, breakEndTimeActual]);
+  }, [user, configLoading, userName, profileImage, jobTitle, hourlyRate, companyName, companyCity, firstName, lastName, qualifications, entryDate, workRegime, monthlyHours, leaveCalculation, autoGeo, hasDea, hasAux, hasTaxiCard, primaryGraduationDate, deaDate, auxDate, taxiDate, taxiCardExpiryDate, taxiFpcDate, afgsuDate, medicalExpiryDate, contractStartDate, contractType, hoursBase, cpCalculationMode, modulationStartDate, modulationWeeks, initialCpBalance, lastCpAccrualDate, lastSeniorityAccrualYear, lastMonthlyPdfReportMonth, monthlyReports, customHours, weekendDays, followSystemTheme, themeChoice, onboarded, heureEmbauchePrevue, soldeTotalCP, joursCPPrisCycle, roles, primaryRole, weeklyContractHours, overtimeMode, payRateMode, seniorityBonusDisplayMode, supplementaryTaskType, status, activeShiftId, scheduledShiftId, nextAutoStart, shifts, logs, breakStartDateTime, breakEndTimeActual]);
 
   useEffect(() => {
-    if (user || isGuest) {
+    if ((user && !configLoading) || isGuest) {
       const timeout = setTimeout(() => {
         saveConfig();
-      }, 500); // Reduced debounce to 500ms for more reliable sync
+      }, 1200);
       return () => clearTimeout(timeout);
     }
-  }, [user, isGuest, saveConfig, status, activeShiftId, scheduledShiftId, nextAutoStart, shifts, logs, breakStartDateTime, breakEndTimeActual, contractStartDate, hourlyRate, payRateMode, seniorityBonusDisplayMode, supplementaryTaskType, initialCpBalance, userName, companyName, jobTitle, heureEmbauchePrevue, soldeTotalCP, joursCPPrisCycle, lastMonthlyPdfReportMonth, monthlyReports]);
+  }, [user, configLoading, isGuest, saveConfig, status, activeShiftId, scheduledShiftId, nextAutoStart, shifts, logs, breakStartDateTime, breakEndTimeActual, contractStartDate, hourlyRate, payRateMode, seniorityBonusDisplayMode, supplementaryTaskType, initialCpBalance, userName, companyName, jobTitle, heureEmbauchePrevue, soldeTotalCP, joursCPPrisCycle, lastMonthlyPdfReportMonth, monthlyReports]);
 
   // Handle page visibility and unload for critical data saving
   useEffect(() => {
@@ -1533,7 +1555,7 @@ const App: React.FC = () => {
       stopServiceSilently();
 
       // Clear from Firestore immediately
-      if (user && user.uid !== 'local_user' && !(window as any).firestoreQuotaExceeded) {
+      if (user && auth.currentUser?.uid === user.uid && user.uid !== 'local_user' && !(window as any).firestoreQuotaExceeded) {
         const configRef = doc(db, 'users', user.uid);
         await setDoc(configRef, sanitizeData({ shifts: [], updatedAt: new Date().toISOString() }), { merge: true });
       }
@@ -1582,7 +1604,7 @@ const App: React.FC = () => {
       }
 
       // Update Firestore directly
-      if (user && user.uid !== 'local_user' && !(window as any).firestoreQuotaExceeded) {
+      if (user && auth.currentUser?.uid === user.uid && user.uid !== 'local_user' && !(window as any).firestoreQuotaExceeded) {
         const configRef = doc(db, 'users', user.uid);
         await setDoc(configRef, sanitizeData({ shifts: updatedShifts, status: (activeShiftId === id || isTodayShift) ? ServiceStatus.OFF : status, activeShiftId: (activeShiftId === id || isTodayShift) ? null : activeShiftId, updatedAt: new Date().toISOString() }), { merge: true });
       }
@@ -1631,7 +1653,7 @@ const App: React.FC = () => {
       setBreakStartDateTime(null);
 
       // Synchroniser avec la configuration utilisateur Firestore si possible
-      if (user && user.uid !== 'local_user' && !(window as any).firestoreQuotaExceeded) {
+      if (user && auth.currentUser?.uid === user.uid && user.uid !== 'local_user' && !(window as any).firestoreQuotaExceeded) {
         const configRef = doc(db, 'users', user.uid);
         await setDoc(configRef, sanitizeData({ 
           shifts: updatedShifts, 
@@ -1721,7 +1743,7 @@ const App: React.FC = () => {
     localStorage.removeItem('ambuflow_break_notified_end');
 
     // 2. Direct database update to Firestore
-    if (user && user.uid !== 'local_user' && (user as any).uid !== 'admin') {
+    if (user && auth.currentUser?.uid === user.uid && user.uid !== 'local_user' && (user as any).uid !== 'admin') {
       const config = {
         userName,
         profileImage,
@@ -1981,7 +2003,7 @@ const App: React.FC = () => {
     localStorage.setItem('ambuflow_shifts', JSON.stringify(updatedShifts));
 
     // Direct database update to Firestore for break start as requested.
-    if (user && user.uid !== 'local_user' && (user as any).uid !== 'admin') {
+    if (user && auth.currentUser?.uid === user.uid && user.uid !== 'local_user' && (user as any).uid !== 'admin') {
       const config = {
         userName,
         profileImage,
@@ -4405,6 +4427,7 @@ const App: React.FC = () => {
         {showSplash && (
           <SplashScreen 
             key="splash-screen"
+            darkMode={effectiveDarkMode}
             onComplete={handleSplashComplete} 
           />
         )}
@@ -4577,6 +4600,21 @@ const App: React.FC = () => {
             <main className="flex-1 w-full max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 flex flex-col border-none shadow-none focus:outline-none">
               {activeTab === 'home' && renderHome()}
               {activeTab === 'planning' && <PlanningTab darkMode={effectiveDarkMode} status={status} setStatus={setStatus} onAutoStartService={handleAutoStartService} onEndServiceSilently={stopServiceSilently} appCurrentTime={currentTime} shifts={shifts} setShifts={setShifts} weekendDays={weekendDays} setWeekendDays={setWeekendDays} activeShiftId={activeShiftId} setActiveShiftId={setActiveShiftId} availableVehicles={availableVehicles} hourlyRate={parseFloat(effectiveHourlyRate) || 0} setActiveTab={setActiveTab} workRegime={workRegime} cpCalculationMode={cpCalculationMode as '25' | '30'} modulationWeeks={modulationWeeks} modulationStartDate={modulationStartDate} contractStartDate={contractStartDate} leaveBalances={leaveBalances} initialCpBalance={initialCpBalance} setInitialCpBalance={setInitialCpBalance} primaryRole={primaryRole} userName={userName} companyName={companyName} userEmail={user?.email} monthlyReports={monthlyReports} onReportArchived={handleArchiveReport} onMarkReportSent={handleMarkReportSent} onMarkReportFailed={handleMarkReportFailed} onClearAllShifts={clearAllShifts} onDeleteShift={deleteShift} />}
+              {activeTab === 'charts' && (
+                <ChartsTab
+                  darkMode={effectiveDarkMode}
+                  shifts={shifts}
+                  appCurrentTime={currentTime}
+                  activeShiftId={activeShiftId}
+                  status={status}
+                  weeklyContractHours={weeklyContractHours}
+                  payRateMode={payRateMode}
+                  workRegime={workRegime}
+                  overtimeMode={overtimeMode}
+                  cpCalculationMode={cpCalculationMode as '25' | '30'}
+                  setActiveTab={setActiveTab}
+                />
+              )}
               {activeTab === 'paie' && <PaieTab 
                 logs={logs} 
                 darkMode={effectiveDarkMode} 

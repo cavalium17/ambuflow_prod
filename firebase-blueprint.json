@@ -2,93 +2,80 @@
   "entities": {
     "User": {
       "title": "User",
-      "description": "User profile and configuration",
+      "description": "User profile, professional configuration, shifts, activity logs, and monthly PDF reports",
       "type": "object",
       "properties": {
-        "userName": { "type": "string" },
-        "firstName": { "type": "string" },
-        "lastName": { "type": "string" },
-        "profileImage": { "type": "string", "description": "Base64 or URL" },
-        "jobTitle": { "type": "string" },
+        "email": { "type": "string", "format": "email", "maxLength": 200 },
+        "userName": { "type": "string", "maxLength": 200 },
+        "firstName": { "type": "string", "maxLength": 100 },
+        "lastName": { "type": "string", "maxLength": 100 },
+        "profileImage": { "type": "string", "description": "Avatar URL or compressed data URI", "maxLength": 500000 },
+        "jobTitle": { "type": "string", "maxLength": 120 },
         "qualifications": { "type": "array", "items": { "type": "string" } },
-        "entryDate": { "type": "string" },
-        "workRegime": { "type": "string" },
-        "modulationWeeks": { "type": "string" },
-        "monthlyHours": { "type": "string" },
-        "leaveCalculation": { "type": "string" },
-        "hourlyRate": { "type": "string" },
-        "companyName": { "type": "string" },
-        "companyCity": { "type": "string" },
+        "roles": { "type": "array", "items": { "type": "string" } },
+        "primaryRole": { "type": "string", "maxLength": 40 },
+        "entryDate": { "type": "string", "maxLength": 32 },
+        "workRegime": { "type": "string", "maxLength": 40 },
+        "modulationWeeks": { "type": "string", "maxLength": 20 },
+        "monthlyHours": { "type": "string", "maxLength": 20 },
+        "leaveCalculation": { "type": "string", "maxLength": 20 },
+        "hourlyRate": { "type": "string", "maxLength": 20 },
+        "companyName": { "type": "string", "maxLength": 200 },
+        "companyCity": { "type": "string", "maxLength": 200 },
         "autoGeo": { "type": "boolean" },
         "hasDea": { "type": "boolean" },
         "hasAux": { "type": "boolean" },
         "hasTaxiCard": { "type": "boolean" },
-        "primaryGraduationDate": { "type": "string" },
-        "deaDate": { "type": "string" },
-        "auxDate": { "type": "string" },
-        "taxiDate": { "type": "string" },
-        "taxiCardExpiryDate": { "type": "string" },
-        "taxiFpcDate": { "type": "string" },
-        "afgsuDate": { "type": "string" },
-        "medicalExpiryDate": { "type": "string" },
-        "contractStartDate": { "type": "string" },
-        "contractType": { "type": "string" },
-        "hoursBase": { "type": "string" },
-        "cpCalculationMode": { "type": "string" },
-        "modulationStartDate": { "type": "string" },
+        "primaryGraduationDate": { "type": "string", "maxLength": 32 },
+        "deaDate": { "type": "string", "maxLength": 32 },
+        "auxDate": { "type": "string", "maxLength": 32 },
+        "taxiDate": { "type": "string", "maxLength": 32 },
+        "taxiCardExpiryDate": { "type": "string", "maxLength": 32 },
+        "taxiFpcDate": { "type": "string", "maxLength": 32 },
+        "afgsuDate": { "type": "string", "maxLength": 32 },
+        "medicalExpiryDate": { "type": "string", "maxLength": 32 },
+        "contractStartDate": { "type": "string", "maxLength": 32 },
+        "contractType": { "type": "string", "maxLength": 40 },
+        "hoursBase": { "type": "string", "maxLength": 20 },
+        "cpCalculationMode": { "type": "string", "maxLength": 20 },
+        "modulationStartDate": { "type": "string", "maxLength": 32 },
         "initialCpBalance": { "type": "number" },
-        "lastCpAccrualDate": { "type": "string" },
-        "lastSeniorityAccrualYear": { "type": "string" },
-        "heureEmbauchePrevue": { "type": "string" },
+        "lastCpAccrualDate": { "type": "string", "maxLength": 32 },
+        "lastSeniorityAccrualYear": { "type": "string", "maxLength": 20 },
+        "heureEmbauchePrevue": { "type": "string", "maxLength": 20 },
         "soldeTotalCP": { "type": "number" },
         "joursCPPrisCycle": { "type": "number" },
         "weeklyContractHours": { "type": "number" },
         "overtimeMode": { "type": "string", "enum": ["weekly", "biweekly", "modulation", "annualized"] },
-        "modulationWeeks": { "type": "number" },
         "payRateMode": { "type": "string", "enum": ["100_percent", "90_percent"] },
         "seniorityBonusDisplayMode": { "type": "string", "enum": ["separate_line", "integrated_rate"] },
         "supplementaryTaskType": { "type": "string", "enum": ["none", "type_1", "type_2", "type_3"] },
-        "customHours": { "type": "string" },
+        "customHours": { "type": "string", "maxLength": 500 },
+        "weekendDays": { "type": "array", "items": { "type": "string" } },
         "followSystemTheme": { "type": "boolean" },
+        "themeChoice": { "type": "string", "enum": ["light", "dark"] },
+        "onboarded": { "type": "boolean" },
+        "status": { "type": "string", "maxLength": 40 },
+        "activeShiftId": { "type": "string", "maxLength": 128 },
+        "scheduledShiftId": { "type": "string", "maxLength": 128 },
+        "nextAutoStart": { "type": "string", "format": "date-time", "maxLength": 64 },
+        "breakStartDateTime": { "type": "string", "format": "date-time", "maxLength": 64 },
+        "breakEndTimeActual": { "type": "string", "format": "date-time", "maxLength": 64 },
         "pushEnabled": { "type": "boolean" },
-        "notifications": { 
-          "type": "array", 
-          "items": { 
-            "type": "object",
-            "properties": {
-              "id": { "type": "string" },
-              "title": { "type": "string" },
-              "message": { "type": "string" },
-              "type": { "type": "string", "enum": ["info", "success", "warning"] },
-              "timestamp": { "type": "string", "format": "date-time" },
-              "read": { "type": "boolean" },
-              "url": { "type": "string" }
-            }
-          } 
+        "notifications": {
+          "type": "array",
+          "items": { "type": "object" }
         },
         "shifts": { "type": "array", "items": { "type": "object" } },
         "logs": { "type": "array", "items": { "type": "object" } },
-        "lastMonthlyPdfReportMonth": { "type": "string" },
+        "lastMonthlyPdfReportMonth": { "type": "string", "maxLength": 20 },
         "monthlyReports": {
           "type": "array",
-          "items": {
-            "type": "object",
-            "properties": {
-              "id": { "type": "string" },
-              "monthKey": { "type": "string" },
-              "monthTitle": { "type": "string" },
-              "fileName": { "type": "string" },
-              "generatedAt": { "type": "string", "format": "date-time" },
-              "autoGenerated": { "type": "boolean" },
-              "emailStatus": { "type": "string", "enum": ["pending", "sent", "failed"] },
-              "emailSentAt": { "type": "string" },
-              "emailRecipient": { "type": "string" },
-              "gmailMessageId": { "type": "string" },
-              "emailError": { "type": "string" },
-              "summary": { "type": "object" }
-            }
-          }
+          "items": { "type": "object" }
         },
+        "planning": { "type": "object" },
+        "lastPlanningUpdate": { "type": "string", "format": "date-time" },
+        "createdAt": { "type": "string", "format": "date-time" },
         "updatedAt": { "type": "string", "format": "date-time" }
       }
     },
@@ -97,13 +84,13 @@
       "description": "Work shift record",
       "type": "object",
       "properties": {
-        "id": { "type": "string" },
-        "date": { "type": "string", "format": "date" },
-        "startTime": { "type": "string" },
-        "endTime": { "type": "string" },
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "date": { "type": "string", "format": "date", "maxLength": 32 },
+        "startTime": { "type": "string", "maxLength": 20 },
+        "endTime": { "type": "string", "maxLength": 20 },
         "breakTime": { "type": "number" },
-        "type": { "type": "string" },
-        "userId": { "type": "string" }
+        "type": { "type": "string", "maxLength": 50 },
+        "userId": { "type": "string", "maxLength": 128 }
       },
       "required": ["id", "date", "startTime", "endTime", "userId"]
     }
@@ -111,11 +98,11 @@
   "firestore": {
     "/users/{userId}": {
       "schema": "User",
-      "description": "User profile data"
+      "description": "User profile, settings, and planning workspace"
     },
     "/shifts/{shiftId}": {
       "schema": "Shift",
-      "description": "Work shifts"
+      "description": "Work shifts scoped per user"
     }
   }
 }

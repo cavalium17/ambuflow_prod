@@ -1,108 +1,123 @@
 import React, { useEffect } from 'react';
 import { motion } from 'motion/react';
+import { ArrowRight } from 'lucide-react';
+import Logo from './Logo';
 
 interface SplashScreenProps {
   onComplete: () => void;
+  darkMode?: boolean;
 }
 
-const SplashScreen: React.FC<SplashScreenProps> = ({ onComplete }) => {
-  const [videoError, setVideoError] = React.useState(false);
+const SPLASH_DURATION_MS = 2600;
 
+const SplashScreen: React.FC<SplashScreenProps> = ({ onComplete, darkMode = true }) => {
   useEffect(() => {
     const timer = setTimeout(() => {
       onComplete();
-    }, 5000); 
+    }, SPLASH_DURATION_MS);
 
     return () => clearTimeout(timer);
   }, [onComplete]);
 
   return (
-    <motion.div 
+    <motion.div
       initial={{ opacity: 1 }}
-      exit={{ opacity: 0, scale: 1.1, filter: "blur(20px)" }}
-      transition={{ duration: 0.8, ease: "easeInOut" }}
-      className="fixed inset-0 z-[1000] flex items-center justify-center overflow-hidden bg-slate-950 cursor-pointer"
+      exit={{ opacity: 0, scale: 1.02 }}
+      transition={{ duration: 0.45, ease: [0.16, 1, 0.3, 1] }}
+      className={`fixed inset-0 z-[1000] flex flex-col items-center justify-between overflow-hidden px-6 py-10 sm:py-14 select-none ${
+        darkMode ? 'bg-[#0B0E14] text-slate-100' : 'bg-[#F8FAFC] text-slate-900'
+      }`}
       onClick={onComplete}
     >
-      {/* Background Video or Animated Gradient */}
-      {!videoError ? (
-        <video
-          autoPlay
-          muted
-          loop
-          playsInline
-          onError={() => setVideoError(true)}
-          className="absolute inset-0 h-full w-full object-cover opacity-60"
-        >
-          <source src="/1000013491.mp4" type="video/mp4" />
-        </video>
-      ) : (
-        <div className="absolute inset-0 bg-slate-950">
-          <div className="absolute inset-0 opacity-20 bg-[radial-gradient(circle_at_center,_var(--tw-gradient-stops))] from-cyan-500 via-transparent to-transparent animate-pulse" />
-          <div className="absolute top-0 left-0 right-0 h-px bg-gradient-to-r from-transparent via-cyan-500/50 to-transparent" />
-          <div className="absolute bottom-0 left-0 right-0 h-px bg-gradient-to-r from-transparent via-cyan-500/50 to-transparent" />
-        </div>
-      )}
-
-      {/* Dark Overlay with slight blur */}
-      <div className="absolute inset-0 bg-black/40 backdrop-blur-[2px]" />
-
-      {/* Content Container */}
-      <div className="relative z-10 flex flex-col items-center text-center">
-        <motion.div
-          initial={{ opacity: 0, scale: 0.95 }}
-          animate={{ opacity: 1, scale: 1 }}
-          transition={{ duration: 1.2, ease: "easeOut" }}
-          className="flex flex-col items-center"
-        >
-          <motion.h1
-            initial={{ opacity: 0, letterSpacing: "-0.05em" }}
-            animate={{ opacity: 1, letterSpacing: "0.15em" }}
-            transition={{ 
-              duration: 2.5, 
-              delay: 0.2,
-              ease: [0.16, 1, 0.3, 1]
-            }}
-            className="text-6xl md:text-8xl font-black font-sans uppercase flex items-center"
-          >
-            <span className="text-white drop-shadow-[0_0_15px_rgba(186,230,253,0.5)]">
-              Ambu
-            </span>
-            <span className="text-[#00E5FF] drop-shadow-[0_0_25px_rgba(0,229,255,0.8)] ml-1">
-              Flow
-            </span>
-          </motion.h1>
-
-          <motion.div
-            initial={{ width: 0, opacity: 0 }}
-            animate={{ width: "100%", opacity: 1 }}
-            transition={{ duration: 1.5, delay: 1, ease: "easeInOut" }}
-            className="h-px bg-gradient-to-r from-transparent via-[#00E5FF]/50 to-transparent mt-2"
-          />
-
-          <motion.p
-            initial={{ opacity: 0, y: 15 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ 
-              duration: 1.2, 
-              delay: 1.8,
-              ease: "easeOut" 
-            }}
-            className="mt-6 text-[10px] md:text-xs font-black text-white/60 uppercase tracking-[0.4em] font-sans"
-          >
-            Pilotez votre journée
-          </motion.p>
-        </motion.div>
+      {/* Subtle atmospheric ambient backdrop */}
+      <div className="pointer-events-none absolute inset-0 overflow-hidden">
+        <div
+          className={`absolute -top-32 left-1/2 -translate-x-1/2 w-[520px] h-[520px] rounded-full blur-[120px] ${
+            darkMode ? 'bg-indigo-600/20' : 'bg-indigo-500/12'
+          }`}
+        />
+        <div
+          className={`absolute -bottom-40 right-1/4 w-[380px] h-[380px] rounded-full blur-[110px] ${
+            darkMode ? 'bg-emerald-500/10' : 'bg-emerald-500/8'
+          }`}
+        />
       </div>
 
-      {/* Subtle scanline effect for technical feel */}
-      <div className="absolute inset-0 pointer-events-none opacity-[0.03] bg-[linear-gradient(rgba(18,16,16,0)_50%,rgba(0,0,0,0.25)_50%),linear-gradient(90deg,rgba(255,0,0,0.06),rgba(0,255,0,0.02),rgba(0,0,255,0.06))] bg-[length:100%_2px,3px_100%]" />
-      
-      {/* Cyan glow at bottom */}
-      <div className="absolute bottom-0 left-0 right-0 h-64 bg-gradient-to-t from-cyan-500/10 to-transparent pointer-events-none" />
+      {/* Top spacer for vertical optical centering */}
+      <div className="h-10" aria-hidden="true" />
 
-      {/* Subtle blue reflection overlay on top for more depth */}
-      <div className="absolute inset-0 bg-gradient-to-tr from-transparent via-cyan-500/5 to-transparent pointer-events-none" />
+      {/* Center Brand Lockup */}
+      <div className="relative z-10 flex flex-col items-center text-center max-w-md w-full">
+        <motion.div
+          initial={{ opacity: 0, y: 14, scale: 0.92 }}
+          animate={{ opacity: 1, y: 0, scale: 1 }}
+          transition={{ duration: 0.55, ease: [0.16, 1, 0.3, 1] }}
+          className="mb-7"
+        >
+          <Logo size={88} darkMode={darkMode} />
+        </motion.div>
+
+        <motion.h1
+          initial={{ opacity: 0, y: 12 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.55, delay: 0.12, ease: [0.16, 1, 0.3, 1] }}
+          className="text-4xl sm:text-5xl font-black tracking-tight leading-none"
+        >
+          <span>Ambu</span>
+          <span className="text-indigo-500">Flow</span>
+        </motion.h1>
+
+        <motion.p
+          initial={{ opacity: 0, y: 10 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.5, delay: 0.24, ease: [0.16, 1, 0.3, 1] }}
+          className={`mt-3 text-sm sm:text-base font-medium tracking-tight ${
+            darkMode ? 'text-slate-400' : 'text-slate-500'
+          }`}
+        >
+          Votre journée, maîtrisée
+        </motion.p>
+
+        {/* Smooth GPU-composited progress indicator */}
+        <div
+          className={`mt-8 w-44 sm:w-52 h-1 rounded-full overflow-hidden ${
+            darkMode ? 'bg-white/10' : 'bg-slate-200'
+          }`}
+          aria-hidden="true"
+        >
+          <motion.div
+            initial={{ scaleX: 0 }}
+            animate={{ scaleX: 1 }}
+            transition={{ duration: SPLASH_DURATION_MS / 1000, ease: [0.22, 1, 0.36, 1] }}
+            style={{ transformOrigin: 'left center' }}
+            className="h-full w-full rounded-full bg-indigo-500"
+          />
+        </div>
+      </div>
+
+      {/* Bottom skip action */}
+      <motion.div
+        initial={{ opacity: 0 }}
+        animate={{ opacity: 1 }}
+        transition={{ duration: 0.4, delay: 0.4 }}
+        className="relative z-10"
+      >
+        <button
+          type="button"
+          onClick={(e) => {
+            e.stopPropagation();
+            onComplete();
+          }}
+          className={`inline-flex items-center gap-1.5 min-h-[44px] px-4 py-2 rounded-xl text-xs font-bold transition-colors whitespace-nowrap ${
+            darkMode
+              ? 'text-slate-400 hover:text-white hover:bg-white/5'
+              : 'text-slate-500 hover:text-slate-900 hover:bg-slate-200/60'
+          }`}
+        >
+          <span>Continuer</span>
+          <ArrowRight size={14} />
+        </button>
+      </motion.div>
     </motion.div>
   );
 };

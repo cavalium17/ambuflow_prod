@@ -12,92 +12,197 @@ service cloud.firestore {
     function isSignedIn() {
       return request.auth != null;
     }
-    
+
     function isValidId(id) {
-      return id is string && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
     }
 
     function isOwner(userId) {
       return isSignedIn() && request.auth.uid == userId;
     }
-    
+
     function isAdmin() {
       return isSignedIn() && (
-        request.auth.token.email == "adrien.brunelliere@gmail.com" && 
+        request.auth.token.email == "adrien.brunelliere@gmail.com" &&
         request.auth.token.email_verified == true
       );
     }
-    
+
     function incoming() {
       return request.resource.data;
     }
-    
+
     function existing() {
       return resource.data;
+    }
+
+    function isOptString(data, key, maxLen) {
+      return !(key in data) || data[key] == null || (data[key] is string && data[key].size() <= maxLen);
+    }
+
+    function isOptBool(data, key) {
+      return !(key in data) || data[key] == null || data[key] is bool;
+    }
+
+    function isOptNumOrStr(data, key) {
+      return !(key in data) || data[key] == null || data[key] is number || (data[key] is string && data[key].size() <= 40);
+    }
+
+    function isOptStringList(data, key, maxItems) {
+      return !(key in data) || data[key] == null || (
+        data[key] is list &&
+        data[key].size() <= maxItems &&
+        (data[key].size() == 0 || (data[key][0] is string && data[key][0].size() <= 120))
+      );
     }
 
     // ===============================================================
     // Entity Validators
     // ===============================================================
-    function isValidUser(data) {
-      return (!('userName' in data) || data.userName == null || (data.userName is string && data.userName.size() <= 200)) &&
-        (!('firstName' in data) || data.firstName == null || (data.firstName is string && data.firstName.size() <= 100)) &&
-        (!('lastName' in data) || data.lastName == null || (data.lastName is string && data.lastName.size() <= 100)) &&
-        (!('email' in data) || data.email == null || (data.email is string && data.email.size() <= 200)) &&
-        (!('roles' in data) || data.roles == null || data.roles is list) &&
-        (!('onboarded' in data) || data.onboarded == null || data.onboarded is bool || data.onboarded is string) &&
-        (!('cpCalculationMode' in data) || data.cpCalculationMode == null || data.cpCalculationMode is string || data.cpCalculationMode is number) &&
-        (!('overtimeMode' in data) || data.overtimeMode == null || data.overtimeMode is string) &&
-        (!('payRateMode' in data) || data.payRateMode == null || data.payRateMode is string) &&
-        (!('seniorityBonusDisplayMode' in data) || data.seniorityBonusDisplayMode == null || data.seniorityBonusDisplayMode is string) &&
-        (!('supplementaryTaskType' in data) || data.supplementaryTaskType == null || data.supplementaryTaskType is string) &&
-        (!('weeklyContractHours' in data) || data.weeklyContractHours == null || data.weeklyContractHours is string || data.weeklyContractHours is number) &&
-        (!('initialCpBalance' in data) || data.initialCpBalance == null || data.initialCpBalance is string || data.initialCpBalance is number) &&
-        (!('lastCpAccrualDate' in data) || data.lastCpAccrualDate == null || data.lastCpAccrualDate is string) &&
-        (!('lastSeniorityAccrualYear' in data) || data.lastSeniorityAccrualYear == null || data.lastSeniorityAccrualYear is string) &&
-        (!('heureEmbauchePrevue' in data) || data.heureEmbauchePrevue == null || data.heureEmbauchePrevue is string) &&
-        (!('soldeTotalCP' in data) || data.soldeTotalCP == null || data.soldeTotalCP is string || data.soldeTotalCP is number) &&
-        (!('joursCPPrisCycle' in data) || data.joursCPPrisCycle == null || data.joursCPPrisCycle is string || data.joursCPPrisCycle is number) &&
-        (!('hourlyRate' in data) || data.hourlyRate == null || data.hourlyRate is string || data.hourlyRate is number) &&
-        (!('status' in data) || data.status == null || data.status is string) &&
-        (!('shifts' in data) || data.shifts == null || data.shifts is list) &&
-        (!('logs' in data) || data.logs == null || data.logs is list) &&
-        (!('notifications' in data) || data.notifications == null || data.notifications is list) &&
-        (!('lastMonthlyPdfReportMonth' in data) || data.lastMonthlyPdfReportMonth == null || (data.lastMonthlyPdfReportMonth is string && data.lastMonthlyPdfReportMonth.size() <= 20)) &&
-        (!('monthlyReports' in data) || data.monthlyReports == null || (data.monthlyReports is list && data.monthlyReports.size() <= 60));
+    function isOptTimestampOrStr(data, key, maxLen) {
+      return !(key in data) || data[key] == null || data[key] is timestamp || (data[key] is string && data[key].size() <= maxLen);
     }
-    
+
+    function isValidUser(data) {
+      return data.keys().hasOnly([
+          'email', 'userName', 'firstName', 'lastName', 'profileImage', 'jobTitle',
+          'qualifications', 'roles', 'primaryRole', 'entryDate', 'workRegime',
+          'modulationWeeks', 'monthlyHours', 'leaveCalculation', 'hourlyRate',
+          'companyName', 'companyCity', 'autoGeo', 'hasDea', 'hasAux', 'hasTaxiCard',
+          'primaryGraduationDate', 'deaDate', 'auxDate', 'taxiDate',
+          'taxiCardExpiryDate', 'taxiFpcDate', 'afgsuDate', 'medicalExpiryDate',
+          'contractStartDate', 'contractType', 'hoursBase', 'cpCalculationMode',
+          'modulationStartDate', 'initialCpBalance', 'lastCpAccrualDate',
+          'lastSeniorityAccrualYear', 'heureEmbauchePrevue', 'soldeTotalCP',
+          'joursCPPrisCycle', 'weeklyContractHours', 'overtimeMode', 'payRateMode',
+          'seniorityBonusDisplayMode', 'supplementaryTaskType', 'customHours',
+          'weekendDays', 'followSystemTheme', 'themeChoice', 'onboarded', 'status',
+          'activeShiftId', 'scheduledShiftId', 'nextAutoStart', 'breakStartDateTime',
+          'breakEndTimeActual', 'pushEnabled', 'notifications', 'shifts', 'logs',
+          'lastMonthlyPdfReportMonth', 'monthlyReports', 'planning',
+          'lastPlanningUpdate', 'createdAt', 'updatedAt'
+        ]) &&
+        isOptString(data, 'email', 200) &&
+        isOptString(data, 'userName', 200) &&
+        isOptString(data, 'firstName', 100) &&
+        isOptString(data, 'lastName', 100) &&
+        isOptString(data, 'profileImage', 950000) &&
+        isOptString(data, 'jobTitle', 120) &&
+        isOptStringList(data, 'qualifications', 30) &&
+        isOptStringList(data, 'roles', 20) &&
+        isOptString(data, 'primaryRole', 40) &&
+        isOptString(data, 'entryDate', 32) &&
+        isOptString(data, 'workRegime', 40) &&
+        isOptNumOrStr(data, 'modulationWeeks') &&
+        isOptNumOrStr(data, 'monthlyHours') &&
+        isOptNumOrStr(data, 'leaveCalculation') &&
+        isOptNumOrStr(data, 'hourlyRate') &&
+        isOptString(data, 'companyName', 200) &&
+        isOptString(data, 'companyCity', 200) &&
+        isOptBool(data, 'autoGeo') &&
+        isOptBool(data, 'hasDea') &&
+        isOptBool(data, 'hasAux') &&
+        isOptBool(data, 'hasTaxiCard') &&
+        isOptString(data, 'primaryGraduationDate', 32) &&
+        isOptString(data, 'deaDate', 32) &&
+        isOptString(data, 'auxDate', 32) &&
+        isOptString(data, 'taxiDate', 32) &&
+        isOptString(data, 'taxiCardExpiryDate', 32) &&
+        isOptString(data, 'taxiFpcDate', 32) &&
+        isOptString(data, 'afgsuDate', 32) &&
+        isOptString(data, 'medicalExpiryDate', 32) &&
+        isOptString(data, 'contractStartDate', 32) &&
+        isOptString(data, 'contractType', 40) &&
+        isOptNumOrStr(data, 'hoursBase') &&
+        isOptNumOrStr(data, 'cpCalculationMode') &&
+        isOptString(data, 'modulationStartDate', 32) &&
+        isOptNumOrStr(data, 'initialCpBalance') &&
+        isOptString(data, 'lastCpAccrualDate', 32) &&
+        isOptNumOrStr(data, 'lastSeniorityAccrualYear') &&
+        isOptString(data, 'heureEmbauchePrevue', 20) &&
+        isOptNumOrStr(data, 'soldeTotalCP') &&
+        isOptNumOrStr(data, 'joursCPPrisCycle') &&
+        isOptNumOrStr(data, 'weeklyContractHours') &&
+        isOptString(data, 'overtimeMode', 40) &&
+        isOptString(data, 'payRateMode', 40) &&
+        isOptString(data, 'seniorityBonusDisplayMode', 40) &&
+        isOptString(data, 'supplementaryTaskType', 40) &&
+        (!('customHours' in data) || data.customHours == null || data.customHours is number || (data.customHours is string && data.customHours.size() <= 1000)) &&
+        isOptStringList(data, 'weekendDays', 1000) &&
+        isOptBool(data, 'followSystemTheme') &&
+        isOptString(data, 'themeChoice', 20) &&
+        (!('onboarded' in data) || data.onboarded == null || data.onboarded is bool || (data.onboarded is string && data.onboarded.size() <= 20)) &&
+        isOptString(data, 'status', 40) &&
+        isOptString(data, 'activeShiftId', 128) &&
+        isOptString(data, 'scheduledShiftId', 128) &&
+        isOptTimestampOrStr(data, 'nextAutoStart', 64) &&
+        isOptTimestampOrStr(data, 'breakStartDateTime', 64) &&
+        isOptTimestampOrStr(data, 'breakEndTimeActual', 64) &&
+        isOptBool(data, 'pushEnabled') &&
+        (!('notifications' in data) || data.notifications == null || (data.notifications is list && data.notifications.size() <= 200)) &&
+        (!('shifts' in data) || data.shifts == null || (data.shifts is list && data.shifts.size() <= 2000)) &&
+        (!('logs' in data) || data.logs == null || (data.logs is list && data.logs.size() <= 2000)) &&
+        isOptString(data, 'lastMonthlyPdfReportMonth', 20) &&
+        (!('monthlyReports' in data) || data.monthlyReports == null || (data.monthlyReports is list && data.monthlyReports.size() <= 60)) &&
+        (!('planning' in data) || data.planning == null || data.planning is map || data.planning is list) &&
+        isOptTimestampOrStr(data, 'lastPlanningUpdate', 64) &&
+        isOptTimestampOrStr(data, 'createdAt', 64) &&
+        isOptTimestampOrStr(data, 'updatedAt', 64);
+    }
+
     function isValidShift(data) {
       return data.keys().hasAll(['id', 'date', 'startTime', 'endTime', 'userId']) &&
+        data.keys().hasOnly(['id', 'date', 'startTime', 'endTime', 'breakTime', 'type', 'userId']) &&
         isValidId(data.id) &&
-        data.date is string &&
-        data.startTime is string &&
-        data.endTime is string &&
-        data.userId is string &&
+        data.date is string && data.date.size() <= 32 &&
+        data.startTime is string && data.startTime.size() <= 20 &&
+        data.endTime is string && data.endTime.size() <= 20 &&
+        (!('breakTime' in data) || data.breakTime == null || (data.breakTime is number && data.breakTime >= 0 && data.breakTime <= 600)) &&
+        (!('type' in data) || data.type == null || (data.type is string && data.type.size() <= 50)) &&
+        data.userId is string && data.userId.size() <= 128 &&
         data.userId == request.auth.uid;
     }
 
     // ===============================================================
     // Collection Rules
     // ===============================================================
-    
+
     match /users/{userId} {
-      allow read: if isOwner(userId) || isAdmin();
-      allow create: if (isOwner(userId) && isValidUser(incoming()) && (!('role' in incoming()) || incoming().role != 'admin')) || isAdmin();
-      allow update: if (isOwner(userId) && isValidUser(incoming()) && (!incoming().diff(existing()).affectedKeys().hasAny(['role']) || isAdmin())) || isAdmin();
-      allow delete: if isOwner(userId) || isAdmin();
+      allow get: if isValidId(userId) && (isAdmin() || isOwner(userId));
+      allow list: if isAdmin();
+      allow create: if isValidId(userId) && (
+        isAdmin() ||
+        (isOwner(userId) && isValidUser(incoming()))
+      );
+      allow update: if isValidId(userId) && (
+        isAdmin() ||
+        (isOwner(userId) && isValidUser(incoming()) &&
+          (!('createdAt' in existing()) || !('createdAt' in incoming()) || incoming().createdAt == existing().createdAt)
+        )
+      );
+      allow delete: if isValidId(userId) && (isAdmin() || isOwner(userId));
     }
 
     match /shifts/{shiftId} {
-      allow read: if (isSignedIn() && resource.data.userId == request.auth.uid) || isAdmin();
-      allow create: if isSignedIn() && isValidShift(incoming());
-      allow update: if isSignedIn() && existing().userId == request.auth.uid && isValidShift(incoming()) && incoming().userId == existing().userId;
-      allow delete: if isSignedIn() && (existing().userId == request.auth.uid || isAdmin());
+      allow get: if isValidId(shiftId) && (
+        (isSignedIn() && existing().userId == request.auth.uid) ||
+        isAdmin()
+      );
+      allow list: if isSignedIn() && (existing().userId == request.auth.uid || isAdmin());
+      allow create: if isValidId(shiftId) && isSignedIn() && isValidShift(incoming());
+      allow update: if isValidId(shiftId) && isSignedIn() &&
+        existing().userId == request.auth.uid &&
+        isValidShift(incoming()) &&
+        incoming().userId == existing().userId;
+      allow delete: if isValidId(shiftId) && (
+        (isSignedIn() && existing().userId == request.auth.uid) ||
+        isAdmin()
+      );
     }
-    
-    // Internal probe support
+
+    // Internal connectivity probe support
     match /test/connection {
-      allow read: if true;
+      allow get: if true;
     }
   }
 }
